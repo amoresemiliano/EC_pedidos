@@ -1,7 +1,9 @@
 <?php
 require_once 'db_connect.php';
+require_once 'auth.php';
 
 $method = $_SERVER['REQUEST_METHOD'];
+$user = requireAppUser($pdo, true);
 
 switch ($method) {
     case 'GET':

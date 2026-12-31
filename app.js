@@ -1,6 +1,17 @@
 // CONFIGURACIÓN API
 // Cambiar a la URL de tu servidor en producción (ej. 'https://tudominio.com/backend/')
 const API_URL = 'backend/';
+let sessionUser = null;
+let csrfToken = '';
+const active = record => record && String(record.is_active) !== '0';
+const hasStatus = record => record?.is_active !== null && record?.is_active !== undefined;
+const providerIds = product => Array.isArray(product.provider_ids_array)
+    ? product.provider_ids_array.map(String)
+    : String(product.provider_ids || product.provider_id || '').split(',').filter(Boolean);
+const eligible = (product, providerId) => active(product) && providerIds(product).includes(String(providerId));
+const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const validQty = value => Number.isFinite(Number(value)) && Number(value) >= 0.01 && Number(value) <= 99999999.99 && Math.abs(Number(value) - Math.round(Number(value) * 100)/100) < 0.000001;
+const today = () => new Date().toLocaleDateString('sv-SE', {timeZone:'Europe/Madrid'});
 
 // FUNCIONES DE PETICIÓN (AJAX con Fetch API)
 const api = {
@@ -17,7 +28,7 @@ const api = {
         try {
             const res = await fetch(API_URL + endpoint, {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
+                headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrfToken },
                 body: JSON.stringify(data)
             });
             return await res.json();
@@ -30,7 +41,7 @@ const api = {
         try {
             const res = await fetch(API_URL + endpoint, {
                 method: 'PUT',
-                headers: { 'Content-Type': 'application/json' },
+                headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrfToken },
                 body: JSON.stringify(data)
             });
             return await res.json();
@@ -43,7 +54,7 @@ const api = {
         try {
             const res = await fetch(API_URL + endpoint, {
                 method: 'DELETE',
-                headers: { 'Content-Type': 'application/json' },
+                headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrfToken },
                 body: JSON.stringify({ id })
             });
             return await res.json();
@@ -62,9 +73,9 @@ let cache = {
 };
 
 async function loadCache() {
-    cache.products = await api.get('products.php') || [];
-    cache.providers = await api.get('providers.php') || [];
-    cache.lists = await api.get('lists.php') || {};
+    const [products, providers, lists] = await Promise.all([api.get('products.php'), api.get('providers.php'), api.get('lists.php')]);
+    if (!Array.isArray(products) || !Array.isArray(providers) || !lists || lists.error) throw new Error('No se pudo cargar el catálogo. Vuelve a iniciar sesión.');
+    cache = {products, providers, lists};
     
     // Sort products and providers alphabetically
     cache.products.sort((a, b) => a.name.localeCompare(b.name));
@@ -74,52 +85,50 @@ async function loadCache() {
 // AUTENTICACIÓN Y ROLES (Real con PHP Backend)
 const auth = {
     async login() {
-        const u = document.getElementById('login-user').value;
-        const p = document.getElementById('login-pass').value;
         const err = document.getElementById('login-error');
-        
-        err.innerText = "Cargando...";
-        const res = await api.post('login.php', { username: u, password: p });
-        
-        if (res && res.success) {
-            localStorage.setItem('loggedUser', JSON.stringify({ username: res.user.username, role: res.user.role, name: res.user.name, id: res.user.id }));
-            this.checkAuth();
-        } else {
-            err.innerText = res?.message || "Error al conectar con el servidor.";
-        }
+        err.innerText = 'Cargando...';
+        const res = await api.post('login.php', {
+            username: document.getElementById('login-user').value,
+            password: document.getElementById('login-pass').value
+        });
+        if (res?.success) {
+            document.getElementById('login-pass').value = '';
+            await this.showApp(res);
+        } else err.innerText = res?.message || 'Error al conectar con el servidor.';
     },
-
-    logout() {
-        localStorage.removeItem('loggedUser');
-        this.checkAuth();
+    async logout() {
+        const res = await api.post('login.php', {action:'logout'});
+        if (!res?.success) return alert(res?.error || 'No se pudo cerrar sesión. Intenta nuevamente.');
+        sessionUser = null; csrfToken = '';
+        currentOrder = []; editingOrderId = null; editingOrderRef = null;
+        cache = {products:[], providers:[], lists:{}};
+        document.querySelectorAll('.modal').forEach(m => m.style.display = 'none');
+        this.showLogin();
     },
-
+    showLogin(message = '') {
+        document.getElementById('login-screen').style.display = 'flex';
+        document.getElementById('app-container').style.display = 'none';
+        document.getElementById('login-error').innerText = message;
+    },
     async checkAuth() {
-        const user = JSON.parse(localStorage.getItem('loggedUser'));
-        if (user) {
-            document.getElementById('login-screen').style.display = 'none';
-            document.getElementById('app-container').style.display = 'block';
-            document.getElementById('current-user-display').innerText = `Hola, ${user.name}`;
-            
-            // Mostrar/ocultar tab de configuración según el rol
-            const configTab = document.getElementById('tab-btn-config');
-            if (configTab) {
-                configTab.style.display = user.role === 'admin' ? 'block' : 'none';
-            }
-            
-            await loadCache();
-            ui.loadProductsSelect();
-            ui.loadProviders();
-            ui.openTab('pedidos');
-        } else {
-            document.getElementById('login-screen').style.display = 'flex';
-            document.getElementById('app-container').style.display = 'none';
-        }
+        localStorage.removeItem('loggedUser'); // legacy browser-only identity is no longer trusted
+        const res = await api.get('login.php');
+        if (res?.success) await this.showApp(res);
+        else this.showLogin();
     },
-    
-    getCurrentUser() {
-        return JSON.parse(localStorage.getItem('loggedUser')) || { name: 'Desconocido' };
-    }
+    async showApp(res) {
+        sessionUser = res.user; csrfToken = res.csrf;
+        try { await loadCache(); }
+        catch (error) { this.showLogin(error.message); return; }
+        document.getElementById('login-screen').style.display = 'none';
+        document.getElementById('app-container').style.display = 'block';
+        document.getElementById('current-user-display').innerText = sessionUser.name;
+        document.getElementById('tab-btn-config').style.display = sessionUser.role === 'admin' ? 'flex' : 'none';
+        orderManager.reset();
+        ui.loadProviders();
+        ui.openTab('pedidos');
+    },
+    getCurrentUser() { return sessionUser || {}; }
 };
 
 // UTILIDADES PARA CRUD
@@ -128,118 +137,119 @@ const generateId = () => Date.now().toString();
 // ESTADO DE LA APLICACIÓN
 let currentOrder = [];
 let editingOrderId = null;
+let editingOrderRef = null;
+let busySaving = false;
 
 // MÓDULO DE LÓGICA DE ÓRDENES
 const orderManager = {
+    selectedProvider() {
+        const id = document.getElementById('provider-select').value;
+        return cache.providers.find(p => String(p.id) === String(id) && active(p));
+    },
     addItem() {
         const pId = document.getElementById('product-select').value;
         const qty = document.getElementById('quantity').value;
-        const products = cache.products;
-        
-        if (pId !== "" && qty > 0) {
-            const product = products.find(p => p.id == pId); 
-            if (product) {
-                currentOrder.push({ ...product, qty: parseFloat(qty) });
-                this.render();
-                document.getElementById('quantity').value = "";
-            }
+        const provider = this.selectedProvider();
+        const product = cache.products.find(p => String(p.id) === String(pId));
+        if (!provider || !product || !eligible(product, provider.id) || !validQty(qty)) {
+            return alert('Selecciona un producto asociado y una cantidad válida (hasta dos decimales).');
         }
-    },
-
-    updateQty(index, newQty) {
-        if (newQty > 0) {
-            currentOrder[index].qty = parseFloat(newQty);
-        }
-    },
-
-    removeItem(index) {
-        currentOrder.splice(index, 1);
+        currentOrder.push({...product, qty:Number(qty)});
         this.render();
+        document.getElementById('quantity').value = '';
     },
-
+    updateQty(index, newQty) {
+        if (validQty(newQty)) currentOrder[index].qty = Number(newQty);
+        else { alert('Introduce una cantidad positiva con hasta dos decimales.'); this.render(); }
+    },
+    removeItem(index) { currentOrder.splice(index, 1); this.render(); },
     render() {
         const list = document.getElementById('order-list');
-        list.innerHTML = currentOrder.map((item, idx) => `
+        list.innerHTML = currentOrder.length ? currentOrder.map((item, idx) => `
             <li class="order-item">
-                <span>${item.name} (${item.unit})</span>
-                <input type="number" class="qty-edit" value="${item.qty}" 
-                       onchange="orderManager.updateQty(${idx}, this.value)">
-                <button class="btn-remove" onclick="orderManager.removeItem(${idx})">✕</button>
-            </li>
-        `).join('');
+                <span>${escapeHtml(item.name)}<small>${escapeHtml(item.unit)}</small></span>
+                <input type="number" aria-label="Cantidad" min="0.01" step="0.01" class="qty-edit" value="${Number(item.qty)}" onchange="orderManager.updateQty(${idx},this.value)">
+                <button class="btn-remove" title="Quitar producto" onclick="orderManager.removeItem(${idx})">✕</button>
+            </li>`).join('') : '<li class="empty-state">Todavía no has añadido productos.</li>';
+        const empty = !currentOrder.length || busySaving;
+        ['send-whatsapp','btn-save-order','btn-download-pdf','btn-save-pdf','btn-update-order'].forEach(id => document.getElementById(id).disabled = empty);
     },
-
-    async sendOrder() {
-        const phone = document.getElementById('provider-phone').value.replace(/\s+/g, '');
-        const name = document.getElementById('provider-name').value || "Proveedor";
-        const msgIntro = "Buenos días, le envío la orden de compra de El Criollo, ¡muchas gracias!";
-        const msgOutro = "Quedo a la espera de confirmación. Saludos cordiales.";
-
-        if (!phone || currentOrder.length === 0) return alert("Falta el teléfono o productos.");
-
-        await this.saveProvider(name, phone);
-
-        let fullMsg = `${msgIntro}\n\n`;
-        currentOrder.forEach(i => fullMsg += `• ${i.name}: ${i.qty} ${i.unit}\n`);
-        fullMsg += `\n${msgOutro}`;
-
-        window.open(`https://wa.me/${phone}?text=${encodeURIComponent(fullMsg)}`, '_blank');
-
-        await this.saveToHistory(name);
-        
-        // Limpiar
-        currentOrder = [];
-        this.render();
+    draft() {
+        const provider = this.selectedProvider();
+        if (!provider || !currentOrder.length) { alert('Selecciona un proveedor y añade productos.'); return null; }
+        const items = [];
+        for (const item of currentOrder) {
+            const product = cache.products.find(p => String(p.id) === String(item.id) && eligible(p, provider.id));
+            if (!product || !validQty(item.qty)) { alert('La orden contiene productos o cantidades que ya no son válidos. Revísala.'); return null; }
+            items.push({id:product.id, name:product.name, unit:product.unit, qty:Number(item.qty)});
+        }
+        return {provider_id:provider.id, provider:provider.name, phone:provider.phone, ref:null, date:today(), items};
     },
-
+    downloadPdf() {
+        const draft = this.draft();
+        if (draft) orderPdf.download(draft); // preview, not a database write
+    },
+    async saveOrder(whatsapp = false, pdf = false) {
+        if (busySaving) return;
+        const draft = this.draft();
+        if (!draft) return;
+        const phone = String(draft.phone || '').replace(/[\s()+-]/g, '');
+        if (whatsapp && !/^\d{7,15}$/.test(phone)) return alert('El proveedor no tiene un móvil válido con prefijo internacional.');
+        // Create the window on the click to avoid popup blocking during the request.
+        const popup = whatsapp ? window.open('about:blank','_blank') : null;
+        if (whatsapp && !popup) return alert('Permite las ventanas emergentes para abrir WhatsApp.');
+        if (popup) popup.opener = null;
+        busySaving = true; this.render();
+        try {
+            const res = await api.post('orders.php', {provider_id:draft.provider_id, items:draft.items});
+            if (!res?.success) {
+                if (popup) popup.close();
+                return alert(res?.error || 'No se ha podido guardar la orden. No se abrió WhatsApp.');
+            }
+            if (popup) {
+                const msg = 'Buenos días, le envío la orden de compra de El Criollo (' + res.ref + '). ¡Muchas gracias!\n\n' +
+                    draft.items.map(i => '• ' + i.name + ': ' + i.qty + ' ' + i.unit).join('\n') +
+                    '\n\nQuedo a la espera de confirmación. Saludos cordiales.';
+                popup.location.href = 'https://wa.me/' + phone + '?text=' + encodeURIComponent(msg);
+            }
+            if (pdf) orderPdf.download({...draft, ref:res.ref, date:res.date || draft.date});
+            this.reset();
+            alert('Orden ' + res.ref + ' guardada. Puedes descargar su PDF en el historial.');
+            ui.openTab('historial');
+        } finally { busySaving = false; this.render(); }
+    },
+    sendOrder() { return this.saveOrder(true); },
     async updateOrder() {
-        if (!editingOrderId) return;
-        const name = document.getElementById('provider-name').value || "Proveedor";
-        if (currentOrder.length === 0) return alert("Falta seleccionar productos.");
-
-        const payload = {
-            id: editingOrderId,
-            provider: name,
-            items: currentOrder.map(i => ({ name: i.name, qty: i.qty, unit: i.unit }))
-        };
-
-        await api.put('orders.php', payload);
-        alert('Orden actualizada correctamente en la base de datos.');
-        
-        this.cancelEdit();
-        ui.renderHistory();
+        if (!editingOrderId || busySaving) return;
+        const draft = this.draft();
+        if (!draft) return;
+        busySaving = true; this.render();
+        try {
+            const res = await api.put('orders.php', {id:editingOrderId, provider_id:draft.provider_id, items:draft.items});
+            if (!res?.success) return alert(res?.error || 'No se pudo actualizar la orden.');
+            alert('Orden actualizada.');
+            this.reset();
+            ui.openTab('historial');
+        } finally { busySaving = false; this.render(); }
     },
-
-    cancelEdit() {
-        editingOrderId = null;
-        currentOrder = [];
-        document.getElementById('send-whatsapp').style.display = 'block';
-        document.getElementById('btn-update-order').style.display = 'none';
-        document.getElementById('btn-cancel-edit').style.display = 'none';
-        
-        // Reset dropdown
-        document.getElementById('provider-select').value = 'new';
+    setEditMode(isEditing) {
+        document.getElementById('send-whatsapp').style.display = isEditing ? 'none' : 'flex';
+        document.getElementById('btn-save-order').style.display = isEditing ? 'none' : 'flex';
+        document.getElementById('btn-save-pdf').style.display = isEditing ? 'none' : 'flex';
+        document.getElementById('btn-update-order').style.display = isEditing ? 'flex' : 'none';
+        document.getElementById('btn-cancel-edit').style.display = isEditing ? 'flex' : 'none';
+        document.querySelector('#pedidos h1').innerText = isEditing ? 'Editar orden ' + editingOrderRef : 'Nueva orden de compra';
+    },
+    reset() {
+        editingOrderId = null; editingOrderRef = null; currentOrder = [];
+        this.setEditMode(false);
+        if (ui._tomProvider) ui._tomProvider.clear(true);
+        else document.getElementById('provider-select').value = '';
+        ui._selectedProvider = '';
         ui.handleProviderChange();
         this.render();
     },
-
-    async saveToHistory(provider) {
-        const user = auth.getCurrentUser();
-        const orderData = {
-            provider: provider,
-            user: user.name,
-            items: currentOrder.map(i => ({ name: i.name, qty: i.qty, unit: i.unit }))
-        };
-        await api.post('orders.php', orderData);
-    },
-
-    async saveProvider(name, phone) {
-        if (!cache.providers.find(p => p.phone === phone)) {
-            await api.post('providers.php', { name, phone });
-            await loadCache(); 
-            ui.loadProviders(); 
-        }
-    }
+    cancelEdit() { this.reset(); }
 };
 
 // MÓDULO DE INTERFAZ DE USUARIO (UI)
@@ -255,82 +265,83 @@ const ui = {
         if (tabId === 'historial') this.renderHistory();
     },
 
-    loadProductsSelect(providerId = null) {
+    loadProductsSelect(providerId = document.getElementById('provider-select').value) {
         const pSelect = document.getElementById('product-select');
-
-        // Destroy TomSelect before changing the underlying <select> options.
-        // Otherwise its internal option cache can show products from a previous provider.
-        if (this._tomProduct) {
-            this._tomProduct.destroy();
-            this._tomProduct = null;
-        }
-
-        pSelect.replaceChildren(new Option('Seleccionar Producto...', '', true, true));
-        pSelect.options[0].disabled = true;
-
-        const selectedProviderId = String(providerId ?? '');
-        // Never show unrelated products when no existing provider is selected.
-        const filteredProducts = selectedProviderId && selectedProviderId !== 'new'
-            ? cache.products.filter(product => {
-                const ids = Array.isArray(product.provider_ids_array)
-                    ? product.provider_ids_array.map(String)
-                    : String(product.provider_ids || product.provider_id || '')
-                        .split(',')
-                        .filter(Boolean);
-                return ids.includes(selectedProviderId);
-            })
-            : [];
-
-        filteredProducts.forEach(product => {
-            pSelect.add(new Option(product.name, String(product.id)));
-        });
-
-        this._tomProduct = new TomSelect("#product-select", {
-            create: false,
-            sortField: { field: "text", direction: "asc" }
-        });
-
-        if (filteredProducts.length === 0) {
-            this._tomProduct.settings.placeholder = selectedProviderId && selectedProviderId !== 'new'
-                ? 'Este proveedor no tiene productos asociados'
-                : 'Selecciona un proveedor primero';
-        }
+        if (this._tomProduct) { this._tomProduct.destroy(); this._tomProduct = null; }
+        pSelect.replaceChildren(new Option('Seleccionar producto', '', true, true));
+        const provider = cache.providers.find(p => String(p.id) === String(providerId) && active(p));
+        const filtered = provider ? cache.products.filter(product => eligible(product, providerId)) : [];
+        filtered.forEach(product => pSelect.add(new Option(product.name, String(product.id))));
+        this._tomProduct = new TomSelect('#product-select', {create:false, sortField:{field:'text',direction:'asc'},
+            placeholder:filtered.length ? 'Buscar producto...' : provider ? 'Sin productos activos asociados' : 'Selecciona un proveedor primero'});
         this._tomProduct.clear(true);
+        if (!filtered.length) this._tomProduct.disable();
     },
-
     loadProviders() {
         const sel = document.getElementById('provider-select');
-        const providers = cache.providers;
-        sel.innerHTML = '<option value="new">-- Nuevo Proveedor --</option>';
-        providers.forEach((p) => {
-            sel.innerHTML += `<option value="${p.id}">${p.name}</option>`;
-        });
-        
-        if (this._tomProvider) this._tomProvider.destroy();
-        this._tomProvider = new TomSelect("#provider-select", {
-            create: false,
-            sortField: { field: "text", direction: "asc" }
-        });
+        const previous = String(sel.value || '');
+        if (this._tomProvider) { this._tomProvider.destroy(); this._tomProvider = null; }
+        sel.replaceChildren(new Option('Selecciona un proveedor', '', true, true));
+        cache.providers.filter(active).forEach(p => sel.add(new Option(p.name, String(p.id))));
+        if (Array.from(sel.options).some(o => o.value === previous)) sel.value = previous;
+        this._tomProvider = new TomSelect('#provider-select', {create:false,sortField:{field:'text',direction:'asc'},placeholder:'Buscar proveedor...'});
+        // Refreshing the catalogue must never preserve a now-ineligible current draft.
+        if (!sel.value && currentOrder.length) {
+            currentOrder = []; editingOrderId = null; editingOrderRef = null;
+            orderManager.setEditMode(false); orderManager.render();
+        }
+        this._selectedProvider = sel.value;
+        this.handleProviderChange();
     },
-
     handleProviderChange() {
         const sel = document.getElementById('provider-select');
-        const providers = cache.providers;
-        const fields = document.getElementById('new-provider-fields');
-        
-        if (sel.value === 'new' || !sel.value) {
-            fields.style.display = 'block';
-            document.getElementById('provider-name').value = "";
-            document.getElementById('provider-phone').value = "";
-            this.loadProductsSelect(null);
-        } else {
-            fields.style.display = 'none';
-            const p = providers.find(prov => prov.id == sel.value);
-            if(p) {
-                document.getElementById('provider-name').value = p.name;
-                document.getElementById('provider-phone').value = p.phone;
-                this.loadProductsSelect(p.id);
+        const previous = this._selectedProvider || '';
+        if (previous !== sel.value && currentOrder.length) {
+            if (busySaving || !confirm('Al cambiar de proveedor se vaciará la orden. ¿Continuar?')) {
+                if (this._tomProvider) this._tomProvider.setValue(previous, true);
+                else sel.value = previous;
+                return;
             }
+            currentOrder = []; orderManager.render();
+        }
+        this._selectedProvider = sel.value;
+        const provider = cache.providers.find(p => String(p.id) === String(sel.value) && active(p));
+        document.getElementById('new-provider-fields').style.display = 'none';
+        document.getElementById('provider-name').value = provider?.name || '';
+        document.getElementById('provider-phone').value = provider?.phone || '';
+        this.loadProductsSelect(provider?.id || '');
+    },
+    statusCell(type, record) {
+        const available = hasStatus(record);
+        const checked = active(record);
+        return `<td class="status-cell"><label class="${checked ? 'active-label' : ''}">
+            <input type="checkbox" aria-label="${checked ? 'Desactivar' : 'Activar'} ${escapeHtml(record.name)}" ${checked ? 'checked' : ''}
+                ${available ? '' : 'disabled title="Pendiente de habilitar el estado en MySQL"'}
+                onchange="ui.setCatalogActive('${type}', ${Number(record.id)}, this)">
+            ${available ? (checked ? 'Activo' : 'Inactivo') : 'Pendiente'}
+            </label></td>`;
+    },
+    async setCatalogActive(type, id, checkbox) {
+        const record = cache[type].find(p => Number(p.id) === id);
+        if (!record || !hasStatus(record) || auth.getCurrentUser().role !== 'admin') return;
+        const desired = checkbox.checked;
+        checkbox.disabled = true;
+        const res = await api.put(type + '.php', {id, is_active:desired ? 1 : 0});
+        if (!res?.success) {
+            checkbox.checked = active(record);
+            checkbox.disabled = false;
+            return alert(res?.error || 'No se pudo guardar el estado.');
+        }
+        record.is_active = desired ? 1 : 0;
+        if (type === 'providers') {
+            await this.renderAdminProviders();
+            this.loadProviders();
+        } else {
+            // Drop only disabled items, never delete historical records.
+            if (!desired) currentOrder = currentOrder.filter(i => Number(i.id) !== id);
+            await this.renderAdminProducts();
+            this.loadProductsSelect();
+            orderManager.render();
         }
     },
 
@@ -339,7 +350,8 @@ const ui = {
         body.innerHTML = '<tr><td colspan="7">Cargando...</td></tr>';
         
         const user = auth.getCurrentUser();
-        const history = await api.get(`orders.php?role=${encodeURIComponent(user.role)}&user=${encodeURIComponent(user.name)}`) || [];
+        const result = await api.get('orders.php');
+        const history = Array.isArray(result) ? result : [];
         
         window._currentHistory = history; 
         
@@ -374,15 +386,16 @@ const ui = {
             return `
                 <tr>
                     <td class="check-col"><input type="checkbox" class="history-check" value="${o.id}" onchange="ui.toggleBulkBtn('history')"></td>
-                    <td onclick="ui.showDetail(${originalIdx})" style="cursor:pointer"><strong>${o.ref}</strong></td>
+                    <td onclick="ui.showDetail(${originalIdx})" style="cursor:pointer"><strong>${escapeHtml(o.ref)}</strong></td>
                     <td onclick="ui.showDetail(${originalIdx})" style="cursor:pointer">${o.date.split(' ')[0]}</td>
-                    <td onclick="ui.showDetail(${originalIdx})" style="cursor:pointer">${o.provider}</td>
-                    <td class="text-truncate">${o.items.map(i => i.name).join(', ')}</td>
+                    <td onclick="ui.showDetail(${originalIdx})" style="cursor:pointer">${escapeHtml(o.provider)}</td>
+                    <td class="text-truncate">${escapeHtml(o.items.map(i => i.name).join(', '))}</td>
                     <td style="white-space: nowrap;">
+                        <button class="btn-icon icon-pdf" title="Descargar PDF" onclick="ui.downloadHistoryPdf(${originalIdx})"><i class="fas fa-file-pdf"></i></button>
                         <button class="btn-icon icon-copy" title="Reutilizar" onclick="ui.duplicate(${originalIdx})"><i class="fas fa-redo"></i></button>
                         ${adminActions}
                     </td>
-                    <td>${o.user || 'N/A'}</td>
+                    <td>${escapeHtml(o.user || 'N/A')}</td>
                 </tr>
             `;
         }).join('');
@@ -428,7 +441,8 @@ const ui = {
         if (confirm(`¿Seguro que deseas eliminar los ${ids.length} elementos seleccionados?`)) {
             // Eliminar secuencialmente (o en batch si el backend lo soporta, por ahora secuencial por compatibilidad)
             for (const id of ids) {
-                await api.delete(endpoint, id);
+                const result = await api.delete(endpoint, id);
+                if (!result?.success) { alert(result?.error || 'No se pudo completar la eliminación.'); break; }
             }
             
             if (type === 'history') this.renderHistory();
@@ -451,44 +465,37 @@ const ui = {
 
     async deleteOrder(id) {
         if(confirm("¿Seguro que deseas eliminar esta orden del historial por completo?")) {
-            await api.delete('orders.php', id);
+            const result = await api.delete('orders.php', id);
+            if (!result?.success) return alert(result?.error || 'No se pudo eliminar.');
             this.renderHistory();
         }
     },
 
-    editOrder(idx) {
-        const history = window._currentHistory;
-        if(!history || !history[idx]) return;
-        
-        const o = history[idx];
-        editingOrderId = o.id;
-        
-        currentOrder = JSON.parse(JSON.stringify(o.items)); 
-        
-        const pSelect = document.getElementById('provider-select');
-        let optionExists = false;
-        Array.from(pSelect.options).forEach(opt => {
-            if(opt.text === o.provider) {
-                pSelect.value = opt.value;
-                optionExists = true;
-            }
-        });
-
-        if (!optionExists) {
-            pSelect.value = 'new';
-            document.getElementById('provider-name').value = o.provider;
-            document.getElementById('new-provider-fields').style.display = 'block';
-        } else {
-            this.handleProviderChange();
+    reuseOrder(idx, edit = false) {
+        const order = window._currentHistory?.[idx];
+        if (!order || busySaving) return;
+        const availableProviders = cache.providers.filter(p => active(p) && p.name === order.provider);
+        if (availableProviders.length !== 1) return alert('El proveedor histórico no está activo o no se identifica de forma única. Puedes descargar su PDF desde el historial.');
+        const provider = availableProviders[0];
+        const items = [];
+        for (const old of order.items) {
+            const matches = cache.products.filter(p => eligible(p, provider.id) && p.name === old.name && p.unit === old.unit);
+            if (matches.length !== 1) return alert('Algún producto de la orden ya no está activo, asociado o identificado de forma única: ' + old.name + '. La orden histórica se conserva.');
+            items.push({...matches[0], qty:Number(old.qty)});
         }
-
-        document.getElementById('send-whatsapp').style.display = 'none';
-        document.getElementById('btn-update-order').style.display = 'block';
-        document.getElementById('btn-cancel-edit').style.display = 'block';
-
-        this.openTab('pedidos');
+        if (currentOrder.length && !confirm('¿Reemplazar la orden en preparación?')) return;
+        currentOrder = [];
+        editingOrderId = edit ? order.id : null;
+        editingOrderRef = edit ? order.ref : null;
+        this._tomProvider.setValue(String(provider.id), true);
+        this._selectedProvider = String(provider.id);
+        this.handleProviderChange();
+        currentOrder = items;
+        orderManager.setEditMode(edit);
         orderManager.render();
+        this.openTab('pedidos');
     },
+    editOrder(idx) { this.reuseOrder(idx, true); },
 
     filterHistory() {
         const ref = document.getElementById('filter-ref').value.toLowerCase();
@@ -501,7 +508,7 @@ const ui = {
         const filtered = history.filter(o => {
             const matchRef = o.ref.toLowerCase().includes(ref);
             const matchProv = o.provider.toLowerCase().includes(prov);
-            const matchUser = o.user.toLowerCase().includes(userFilter);
+            const matchUser = String(o.user || '').toLowerCase().includes(userFilter);
             
             let matchDate = true;
             const orderDate = o.date.split(' ')[0]; // YYYY-MM-DD
@@ -555,8 +562,9 @@ const ui = {
         const history = window._currentHistory;
         if(!history || !history[idx]) return;
         const o = history[idx];
-        document.getElementById('modal-title').innerText = `${o.ref} - ${o.provider}`;
-        document.getElementById('modal-items').innerHTML = o.items.map(i => `<p>• ${i.name}: ${i.qty} ${i.unit}</p>`).join('');
+        document.getElementById('modal-title').innerText = o.ref + ' - ' + o.provider;
+        document.getElementById('modal-items').innerHTML = o.items.map(i => `<p>• ${escapeHtml(i.name)}: ${escapeHtml(i.qty)} ${escapeHtml(i.unit)}</p>`).join('');
+        document.getElementById('modal-download-pdf').onclick = () => this.downloadHistoryPdf(idx);
         document.getElementById('modal-detalle').style.display = 'block';
     },
 
@@ -576,12 +584,10 @@ const ui = {
         }
     },
 
-    duplicate(idx) {
-        const history = window._currentHistory;
-        if(!history || !history[idx]) return;
-        currentOrder = JSON.parse(JSON.stringify(history[idx].items)); 
-        this.openTab('pedidos');
-        orderManager.render();
+    duplicate(idx) { this.reuseOrder(idx); },
+    downloadHistoryPdf(idx) {
+        const order = window._currentHistory?.[idx];
+        if (order) orderPdf.download(order);
     },
 
     duplicateProduct(id) {
@@ -610,7 +616,7 @@ const ui = {
         const data = cache.lists[dbListType] || [];
         
         let html = `<option value="">${placeholder}</option>`;
-        html += data.map(item => `<option value="${item.name}">${item.name}</option>`).join('');
+        html += data.map(item => `<option value="${escapeHtml(item.name)}">${escapeHtml(item.name)}</option>`).join('');
         html += `<option value="__new__">+ Crear nuevo...</option>`;
         select.innerHTML = html;
         
@@ -643,16 +649,18 @@ const ui = {
     },
 
     async renderAdminProviders() {
-        cache.providers = await api.get('providers.php') || [];
+        const records = await api.get('providers.php');
+        if (Array.isArray(records)) cache.providers = records.sort((a,b) => a.name.localeCompare(b.name));
         const providers = cache.providers;
         const tbody = document.getElementById('admin-prov-list');
         tbody.innerHTML = providers.map((p, idx) => `
-            <tr>
+            <tr class="${active(p) ? '' : 'inactive-row'}">
                 <td class="check-col"><input type="checkbox" class="prov-check" value="${p.id}" onchange="ui.toggleBulkBtn('providers')"></td>
-                <td>${p.name}</td>
-                <td>${p.phone}</td>
-                <td>${p.city || '-'}</td>
-                <td>${p.family || '-'}</td>
+                ${this.statusCell('providers',p)}
+                <td>${escapeHtml(p.name)}</td>
+                <td>${escapeHtml(p.phone)}</td>
+                <td>${escapeHtml(p.city || '-')}</td>
+                <td>${escapeHtml(p.family || '-')}</td>
                 <td style="white-space: nowrap;">
                     <button class="btn-icon icon-edit" title="Editar" onclick="ui.editAdminProvider(${p.id})"><i class="fas fa-edit"></i></button>
                     <button class="btn-icon icon-delete" title="Eliminar" onclick="ui.removeAdminProvider(${p.id})"><i class="fas fa-trash"></i></button>
@@ -677,12 +685,14 @@ const ui = {
 
         const payload = { name, phone, email, cif, address, city, contact, family, payment };
         
+        let result;
         if(id) {
             payload.id = id;
-            await api.put('providers.php', payload);
+            result = await api.put('providers.php', payload);
         } else {
-            await api.post('providers.php', payload);
+            result = await api.post('providers.php', payload);
         }
+        if (!result?.success) return alert(result?.error || 'No se pudo guardar.');
         
         this.clearForm('prov');
         await this.renderAdminProviders();
@@ -708,7 +718,8 @@ const ui = {
 
     async removeAdminProvider(id) {
         if(confirm("¿Seguro que deseas eliminar este proveedor?")) {
-            await api.delete('providers.php', id);
+            const result = await api.delete('providers.php', id);
+            if (!result?.success) return alert(result?.error || 'No se pudo eliminar.');
             await this.renderAdminProviders();
             await loadCache();
             this.loadProviders();
@@ -760,7 +771,7 @@ const ui = {
         const tbody = document.getElementById('admin-user-list');
         tbody.innerHTML = users.map((u) => `
             <tr>
-                <td>${u.name}</td><td>${u.username}</td><td>${u.role}</td>
+                <td>${escapeHtml(u.name)}</td><td>${escapeHtml(u.username)}</td><td>${escapeHtml(u.role)}</td>
                 <td>
                     <button class="btn-icon icon-edit" title="Editar" onclick="ui.editAdminUser(${u.id})"><i class="fas fa-edit"></i></button>
                     <button class="btn-icon icon-delete" title="Eliminar" onclick="ui.removeAdminUser(${u.id})"><i class="fas fa-trash"></i></button>
@@ -779,12 +790,14 @@ const ui = {
 
         const payload = { name, username, password, role };
         
+        let result;
         if(id) {
             payload.id = id;
-            await api.put('users.php', payload);
+            result = await api.put('users.php', payload);
         } else {
-            await api.post('users.php', payload);
+            result = await api.post('users.php', payload);
         }
+        if (!result?.success) return alert(result?.error || 'No se pudo guardar.');
         
         this.clearForm('user');
         await this.renderAdminUsers();
@@ -801,7 +814,8 @@ const ui = {
     },
     async removeAdminUser(id) {
         if(confirm("¿Eliminar usuario?")) {
-            await api.delete('users.php', id);
+            const result = await api.delete('users.php', id);
+            if (!result?.success) return alert(result?.error || 'No se pudo eliminar.');
             await this.renderAdminUsers();
         }
     },
@@ -817,7 +831,8 @@ const ui = {
         
         const providers = cache.providers;
         const selectProv = document.getElementById('admin-prod-provider');
-        selectProv.innerHTML = providers.map(p => `<option value="${p.id}">${p.name}</option>`).join('');
+        if (this._tomAdminProdProvider) { this._tomAdminProdProvider.destroy(); this._tomAdminProdProvider = null; }
+        selectProv.replaceChildren(...providers.map(p => new Option(p.name + (active(p) ? '' : ' (inactivo)'), String(p.id))));
 
         if(!this._tomAdminProdProvider) {
             this._tomAdminProdProvider = new TomSelect("#admin-prod-provider", {
@@ -833,15 +848,17 @@ const ui = {
         await this.renderAdminProducts();
     },
     async renderAdminProducts() {
-        cache.products = await api.get('products.php') || [];
+        const records = await api.get('products.php');
+        if (Array.isArray(records)) cache.products = records.sort((a,b) => a.name.localeCompare(b.name));
         const products = cache.products;
         const tbody = document.getElementById('admin-prod-list');
         tbody.innerHTML = products.map((p) => {
             return `
-            <tr>
+            <tr class="${active(p) ? '' : 'inactive-row'}">
                 <td class="check-col"><input type="checkbox" class="prod-check" value="${p.id}" onchange="ui.toggleBulkBtn('products')"></td>
-                <td>${p.name}</td><td>${p.provider_name || '-'}</td><td>${p.family || '-'}</td>
-                <td>${p.unit}</td><td>$${p.price || 0}</td>
+                ${this.statusCell('products',p)}
+                <td>${escapeHtml(p.name)}</td><td>${escapeHtml(p.provider_name || '-')}</td><td>${escapeHtml(p.family || '-')}</td>
+                <td>${escapeHtml(p.unit)}</td><td>$${p.price || 0}</td>
                 <td style="white-space: nowrap;">
                     <button class="btn-icon icon-copy" title="Duplicar" onclick="ui.duplicateProduct(${p.id})"><i class="fas fa-copy"></i></button>
                     <button class="btn-icon icon-edit" title="Editar" onclick="ui.editAdminProduct(${p.id})"><i class="fas fa-edit"></i></button>
@@ -872,12 +889,14 @@ const ui = {
 
         const payload = { name, provider_ids, family, category, subcategory, unit, price };
 
+        let result;
         if(id) {
             payload.id = id;
-            await api.put('products.php', payload);
+            result = await api.put('products.php', payload);
         } else {
-            await api.post('products.php', payload);
+            result = await api.post('products.php', payload);
         }
+        if (!result?.success) return alert(result?.error || 'No se pudo guardar.');
         
         this.clearForm('prod');
         await this.renderAdminProducts();
@@ -905,7 +924,8 @@ const ui = {
     },
     async removeAdminProduct(id) {
         if(confirm("¿Eliminar producto?")) {
-            await api.delete('products.php', id);
+            const result = await api.delete('products.php', id);
+            if (!result?.success) return alert(result?.error || 'No se pudo eliminar.');
             await this.renderAdminProducts();
             await loadCache();
             this.loadProductsSelect();
@@ -927,9 +947,9 @@ const ui = {
         
         tbody.innerHTML = listItems.map((p) => `
             <tr>
-                <td>${p.name}</td>
+                <td>${escapeHtml(p.name)}</td>
                 <td style="white-space: nowrap; width: 100px;">
-                    <button class="btn-icon icon-edit" title="Editar" onclick="ui.editAdminPayment(${p.id}, '${p.name}')"><i class="fas fa-edit"></i></button>
+                    <button class="btn-icon icon-edit" title="Editar" onclick="ui.editAdminPayment(${Number(p.id)}, this.dataset.name)" data-name="${escapeHtml(p.name)}"><i class="fas fa-edit"></i></button>
                     <button class="btn-icon icon-delete" title="Eliminar" onclick="ui.removeAdminPayment(${p.id})"><i class="fas fa-trash"></i></button>
                 </td>
             </tr>
@@ -976,7 +996,8 @@ const csv = {
             filename = 'proveedores.csv';
         } else if(type === 'history') {
             const user = auth.getCurrentUser();
-            const history = await api.get(`orders.php?role=${encodeURIComponent(user.role)}&user=${encodeURIComponent(user.name)}`) || [];
+            const result = await api.get('orders.php');
+        const history = Array.isArray(result) ? result : [];
             
             data = history.map(h => ({
                 ref: h.ref, date: h.date, provider: h.provider, user: h.user, 
@@ -993,7 +1014,7 @@ const csv = {
 
         for(const row of data) {
             const values = headers.map(header => {
-                const escaped = ('' + (row[header] || '')).replace(/"/g, '""');
+                const escaped = String(row[header] ?? '').replace(/"/g, '""');
                 return `"${escaped}"`;
             });
             csvRows.push(values.join(';'));
@@ -1124,7 +1145,7 @@ const csv = {
             // Mapear los headers a los nombres esperados por la base de datos
             headers = headers.map(h => headerMap[h] || h);
 
-            let count = 0;
+            let count = 0, failed = 0;
 
             csv.showLoading(true, `Importando ${type === 'products' ? 'productos' : 'proveedores'}...`);
             
@@ -1157,15 +1178,16 @@ const csv = {
                                 obj.provider_id = prov.id;
                             }
                         }
-                        await api.post('products.php', obj);
+                        const result = await api.post('products.php', obj);
+                        if (result?.success) { count++; cache.products.push(obj); } else failed++;
                     }
                     if (type === 'providers') {
                         // El backend requiere 'phone', si no viene en el CSV, le ponemos un guión temporal
                         if (!obj.phone) obj.phone = '-';
                         
-                        await api.post('providers.php', obj);
+                        const result = await api.post('providers.php', obj);
+                        if (result?.success) { count++; cache.providers.push(obj); } else failed++;
                     }
-                    count++;
                 }
                 
                 // Refrescar UI ocasionalmente durante loops largos
@@ -1181,7 +1203,7 @@ const csv = {
                 ? `No se importaron datos. Verifique que los nombres de columnas estén correctos ("name", "unit", etc) o es posible que los registros ya existan en la base de datos.` 
                 : `Se han importado ${count} nuevos registros (se omitieron los repetidos o vacíos).`;
                 
-            alert(msg);
+            alert(msg + (failed ? ' Registros no guardados: ' + failed + '.' : ''));
             
             fileInput.value = '';
             
@@ -1196,5 +1218,6 @@ const csv = {
 
 // INICIALIZACIÓN
 (function init() {
+    document.getElementById('login-pass').addEventListener('keydown', e => { if(e.key === 'Enter') auth.login(); });
     auth.checkAuth();
 })();

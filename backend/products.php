@@ -1,37 +1,27 @@
 <?php
 require_once 'db_connect.php';
+require_once 'auth.php';
 
 $method = $_SERVER['REQUEST_METHOD'];
+$user = requireAppUser($pdo, $method !== 'GET');
 $data = getJsonInput();
-
-// Try to create product_providers table if it doesn't exist
-try {
-    $stmt = $pdo->query("SHOW TABLES LIKE 'product_providers'");
-    if ($stmt->rowCount() == 0) {
-        $pdo->exec("CREATE TABLE `product_providers` (
-            `product_id` int(11) NOT NULL,
-            `provider_id` int(11) NOT NULL,
-            PRIMARY KEY (`product_id`, `provider_id`),
-            FOREIGN KEY (`product_id`) REFERENCES `products`(`id`) ON DELETE CASCADE,
-            FOREIGN KEY (`provider_id`) REFERENCES `providers`(`id`) ON DELETE CASCADE
-        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;");
-
-        // Migrate existing data if any
-        $pdo->exec("INSERT INTO `product_providers` (`product_id`, `provider_id`) 
-                    SELECT id, provider_id FROM products WHERE provider_id IS NOT NULL;");
-    }
-} catch (Exception $e) {}
+$statusAvailable = catalogStatusAvailable($pdo, 'products');
+if ($method === 'PUT' && array_key_exists('is_active', $data ?? [])) {
+    setCatalogStatus($pdo, 'products', $data);
+}
 
 switch ($method) {
     case 'GET':
         // Obtener todos los productos (ahora con soporte a multiples proveedores usando GROUP_CONCAT)
-        $sql = 'SELECT p.id, p.name, p.family, p.category, p.subcategory, p.unit, p.price, 
+        $status = $statusAvailable ? 'p.is_active' : 'NULL';
+        $where = $statusAvailable && $user['role'] !== 'admin' ? ' WHERE p.is_active = 1 ' : '';
+        $sql = 'SELECT p.id, p.name, p.family, p.category, p.subcategory, p.unit, p.price, ' . $status . ' AS is_active,
                 GROUP_CONCAT(pp.provider_id) as provider_ids,
                 GROUP_CONCAT(pr.name SEPARATOR ", ") as provider_name 
                 FROM products p 
                 LEFT JOIN product_providers pp ON p.id = pp.product_id
                 LEFT JOIN providers pr ON pp.provider_id = pr.id
-                GROUP BY p.id';
+                ' . $where . ' GROUP BY p.id';
         $stmt = $pdo->query($sql);
         
         $products = $stmt->fetchAll();

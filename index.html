@@ -6,16 +6,19 @@
     <title>Pedidos El Criollo</title>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <link href="https://cdn.jsdelivr.net/npm/tom-select@2.2.2/dist/css/tom-select.default.min.css" rel="stylesheet">
-    <link rel="stylesheet" href="style.css?v=5">
+    <link rel="stylesheet" href="style.css?v=6">
 </head>
 <body>
     <!-- Login Screen -->
     <div id="login-screen" class="login-container">
         <div class="login-box">
             <img src="logo.png" alt="El Criollo" class="logo">
-            <h2>Acceso al Sistema</h2>
-            <input type="text" id="login-user" placeholder="Usuario">
-            <input type="password" id="login-pass" placeholder="Contraseña">
+            <h2>Gestión de compras</h2>
+            <p>Accede con tu cuenta de El Criollo.</p>
+            <label for="login-user">Usuario</label>
+            <input type="text" id="login-user" placeholder="Usuario" autocomplete="username">
+            <label for="login-pass">Contraseña</label>
+            <input type="password" id="login-pass" placeholder="Contraseña" autocomplete="current-password">
             <button class="btn-secondary" onclick="auth.login()">Ingresar</button>
             <p id="login-error" class="error-msg"></p>
         </div>
@@ -24,25 +27,28 @@
     <!-- Main App (Hidden by default) -->
     <div id="app-container" style="display: none;">
     <header class="header">
-        <img src="logo.png" alt="El Criollo" class="logo">
+        <div class="brand"><img src="logo.png" alt="El Criollo" class="logo"><div class="brand-copy"><strong>Compras</strong><small>HORECA Modular</small></div></div>
         <div class="user-info">
             <span id="current-user-display"></span>
-            <button class="btn-logout" onclick="auth.logout()">Salir</button>
+            <button class="btn-logout" onclick="auth.logout()"><i class="fas fa-sign-out-alt" aria-hidden="true"></i> Salir</button>
         </div>
     </header>
 
     <nav class="tab-nav">
-        <button class="tab-btn active" onclick="ui.openTab('pedidos')">Pedidos</button>
-        <button class="tab-btn" onclick="ui.openTab('historial')">Historial</button>
-        <button class="tab-btn" id="tab-btn-config" onclick="ui.openTab('configuracion')" style="display: none;">Configuración</button>
+        <button class="tab-btn active" onclick="ui.openTab('pedidos')"><i class="fas fa-cart-shopping" aria-hidden="true"></i> Pedidos</button>
+        <button class="tab-btn" onclick="ui.openTab('historial')"><i class="fas fa-clock-rotate-left" aria-hidden="true"></i> Historial</button>
+        <button class="tab-btn" id="tab-btn-config" onclick="ui.openTab('configuracion')" style="display: none;"><i class="fas fa-gear" aria-hidden="true"></i> Configuración</button>
     </nav>
 
     <main class="container">
         <section id="pedidos" class="tab-content active">
+            <div class="page-heading"><h1>Nueva orden de compra</h1><p>Selecciona el proveedor y prepara tu pedido.</p></div>
+            <div class="order-layout"><div>
             <div class="config-section">
-                <label>Proveedor</label>
+                <h2 class="card-heading">Proveedor</h2>
+                <label for="provider-select">Proveedor activo</label>
                 <select id="provider-select" onchange="ui.handleProviderChange()">
-                    <option value="new">-- Nuevo Proveedor --</option>
+                    <option value="">Selecciona un proveedor</option>
                 </select>
                 <div id="new-provider-fields" style="display:none; margin-top: 10px;">
                     <input type="text" id="provider-name" placeholder="Nombre (Ej: Frutas Pepe)">
@@ -52,30 +58,39 @@
             </div>
 
             <div class="order-form">
+                <h2 class="card-heading">Añadir productos</h2>
                 <div class="form-row">
                     <div style="flex: 2; min-width: 200px;">
+                        <label for="product-select">Producto</label>
                         <select id="product-select"></select>
                     </div>
-                    <input type="number" id="quantity" placeholder="Cant." min="0.1" step="0.1" style="flex: 1; max-width: 100px;">
+                    <div style="flex:0 0 105px;min-width:90px"><label for="quantity">Cantidad</label><input type="number" id="quantity" placeholder="0" min="0.01" step="0.01"></div>
                 </div>
-                <button onclick="orderManager.addItem()" class="btn-secondary" style="margin-top:10px;">Añadir a la Lista</button>
+                <button onclick="orderManager.addItem()" class="btn-secondary" style="margin-top:10px;"><i class="fas fa-plus" aria-hidden="true"></i> Añadir al pedido</button>
             </div>
 
-            <div class="summary">
+            </div><div class="summary">
+                <h2 class="card-heading">Resumen de la orden</h2>
                 <ul id="order-list"></ul>
+                <div class="order-actions">
                 <button id="send-whatsapp" onclick="orderManager.sendOrder()" class="btn-whatsapp">
-                    Enviar Orden por WhatsApp
+                    <i class="fab fa-whatsapp" aria-hidden="true"></i> Guardar y abrir WhatsApp
                 </button>
+                <button id="btn-save-order" class="btn-neutral" onclick="orderManager.saveOrder()"><i class="fas fa-save" aria-hidden="true"></i> Guardar orden</button>
+                <button id="btn-save-pdf" class="btn-secondary" onclick="orderManager.saveOrder(false, true)"><i class="fas fa-file-pdf" aria-hidden="true"></i> Guardar y descargar PDF</button>
+                <button id="btn-download-pdf" class="btn-neutral preview-pdf" onclick="orderManager.downloadPdf()"><i class="fas fa-file-pdf" aria-hidden="true"></i> Descargar borrador</button>
                 <button id="btn-update-order" onclick="orderManager.updateOrder()" class="btn-secondary" style="display:none; margin-top: 10px; background-color: #f39c12;">
                     Guardar Cambios en la Orden
                 </button>
                 <button id="btn-cancel-edit" onclick="orderManager.cancelEdit()" class="btn-secondary" style="display:none; margin-top: 10px; background-color: #555;">
                     Cancelar Edición
                 </button>
-            </div>
+                </div>
+            </div></div>
         </section>
 
         <section id="historial" class="tab-content">
+            <div class="page-heading"><h1>Historial de pedidos</h1><p>Consulta, reutiliza o descarga tus órdenes.</p></div>
             <div class="config-section" style="margin-bottom: 15px;">
                 <div class="form-row" style="align-items: center;">
                     <input type="text" id="filter-ref" placeholder="Buscar Ref..." onkeyup="ui.filterHistory()">
@@ -111,6 +126,7 @@
         </section>
 
         <section id="configuracion" class="tab-content">
+            <div class="page-heading"><h1>Configuración</h1><p>Administra el catálogo y los usuarios.</p></div>
             <div class="config-section">
                 <h3>Administración del Sistema</h3>
                 <div class="form-row" style="margin-top: 15px;">
@@ -148,6 +164,7 @@
             <span class="close" onclick="ui.closeModal('modal-detalle')">&times;</span>
             <h3 id="modal-title"></h3>
             <div id="modal-items"></div>
+            <button id="modal-download-pdf" class="btn-neutral"><i class="fas fa-file-pdf" aria-hidden="true"></i> Descargar PDF</button>
         </div>
     </div>
 
@@ -155,9 +172,10 @@
     
     <!-- Proveedores -->
     <div id="modal-proveedores" class="modal">
-        <div class="modal-content" style="max-width: 800px;">
+        <div class="modal-content catalog-modal">
             <span class="close" onclick="ui.closeModal('modal-proveedores')">&times;</span>
             <h3>Gestionar Proveedores</h3>
+            <p class="catalog-hint">Desmarca Activo para ocultar el proveedor de los nuevos pedidos sin borrarlo.</p>
             <input type="hidden" id="admin-prov-id">
             
             <div class="form-row" style="margin-top: 15px;">
@@ -187,6 +205,7 @@
                     <thead>
                         <tr>
                             <th class="check-col"><input type="checkbox" onclick="ui.toggleSelectAll(this, 'prov-check')"></th>
+                            <th>Activo</th>
                             <th>Nombre</th>
                             <th>Teléfono</th>
                             <th>Ciudad</th>
@@ -230,9 +249,10 @@
 
     <!-- Productos -->
     <div id="modal-productos" class="modal">
-        <div class="modal-content" style="max-width: 800px;">
+        <div class="modal-content catalog-modal">
             <span class="close" onclick="ui.closeModal('modal-productos')">&times;</span>
             <h3>Gestionar Productos</h3>
+            <p class="catalog-hint">Desmarca Activo para ocultar el producto de los nuevos pedidos sin borrarlo.</p>
             <input type="hidden" id="admin-prod-id">
             <div class="form-row" style="margin-top: 15px;">
                 <input type="text" id="admin-prod-name" placeholder="Nombre del Producto">
@@ -250,7 +270,7 @@
             </div>
             <div class="table-responsive" style="margin-top: 20px; max-height:300px;">
                 <table class="excel-table">
-                    <thead><tr><th class="check-col"><input type="checkbox" onclick="ui.toggleSelectAll(this, 'prod-check')"></th><th>Producto</th><th>Proveedor</th><th>Familia</th><th>Ud</th><th>Precio</th><th>Acciones</th></tr></thead>
+                    <thead><tr><th class="check-col"><input type="checkbox" onclick="ui.toggleSelectAll(this, 'prod-check')"></th><th>Activo</th><th>Producto</th><th>Proveedor</th><th>Familia</th><th>Ud</th><th>Precio</th><th>Acciones</th></tr></thead>
                     <tbody id="admin-prod-list"></tbody>
                 </table>
             </div>
@@ -290,6 +310,7 @@
     </div> <!-- End Main App Container -->
 
     <script src="https://cdn.jsdelivr.net/npm/tom-select@2.2.2/dist/js/tom-select.complete.min.js"></script>
-    <script src="app.js?v=5"></script>
+    <script src="order-pdf.js?v=1"></script>
+    <script src="app.js?v=6"></script>
 </body>
 </html>
