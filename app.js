@@ -385,13 +385,13 @@ const ui = {
         field.focus();
     },
     filterCatalog(type, records) {
-        const prefix=type==='products'?'admin-prod':'admin-prov';
+        const prefix=({products:'admin-prod',providers:'admin-prov',users:'admin-user',lists:'admin-pay'})[type];
         const query=document.getElementById(prefix+'-search')?.value || '';
         const status=document.getElementById(prefix+'-status')?.value || 'all';
         return records.filter(r=>{
             if(status==='active' && !active(r)) return false;
             if(status==='inactive' && active(r)) return false;
-            return matchesSearch([r.name,r.provider_name,r.family,r.city,r.phone].filter(Boolean).join(' '),query);
+            return matchesSearch([r.name,r.provider_name,r.family,r.city,r.phone,r.username,r.role].filter(Boolean).join(' '),query);
         });
     },
     statusAction(type, record) {
@@ -870,6 +870,9 @@ const ui = {
             document.getElementById('admin-user-name').value = '';
             document.getElementById('admin-user-pass').value = '';
             document.getElementById('admin-user-role').value = 'user';
+        } else if(type === 'pay') {
+            document.getElementById('admin-pay-id').value = '';
+            document.getElementById('admin-pay-name').value = '';
         }
     },
 
@@ -879,8 +882,12 @@ const ui = {
         await this.renderAdminUsers();
     },
     async renderAdminUsers() {
-        const users = await api.get('users.php') || [];
-        window._currentUsers = users; 
+        const users = await api.get('users.php');
+        window._currentUsers = Array.isArray(users) ? users : [];
+        this.drawAdminUsers();
+    },
+    drawAdminUsers() {
+        const users = this.filterCatalog('users',window._currentUsers || []);
         const tbody = document.getElementById('admin-user-list');
         tbody.innerHTML = users.map((u) => `
             <tr class="${active(u)?'':'inactive-row'}">
@@ -891,7 +898,7 @@ const ui = {
                     <button class="btn-icon icon-delete" title="Eliminar" onclick="ui.removeAdminUser(${u.id})"><i class="fas fa-trash"></i></button>
                 </td>
             </tr>
-        `).join('');
+        `).join('') || '<tr><td colspan="4">No hay usuarios que coincidan.</td></tr>';
     },
     async saveAdminUser() {
         const id = document.getElementById('admin-user-id').value;
@@ -1067,14 +1074,16 @@ const ui = {
     // --- CRUD LISTAS DINÁMICAS ---
     async openPaymentManager() {
         document.getElementById('modal-pagos').style.display = 'block';
-        document.getElementById('admin-pay-id').value = '';
-        document.getElementById('admin-pay-name').value = '';
+        this.clearForm('pay');
         await this.renderAdminPayments();
     },
     async renderAdminPayments() {
-        await loadCache(); 
+        await loadCache();
+        this.drawAdminPayments();
+    },
+    drawAdminPayments() {
         const type = document.getElementById('admin-list-type').value;
-        const listItems = cache.lists[type] || [];
+        const listItems = this.filterCatalog('lists',cache.lists[type] || []);
         const tbody = document.getElementById('admin-pay-list');
         
         tbody.innerHTML = listItems.map((p) => `
@@ -1086,7 +1095,7 @@ const ui = {
                     <button class="btn-icon icon-delete" title="Eliminar" onclick="ui.removeAdminPayment(${p.id})"><i class="fas fa-trash"></i></button>
                 </td>
             </tr>
-        `).join('');
+        `).join('') || '<tr><td colspan="2">No hay opciones que coincidan.</td></tr>';
     },
     async saveAdminPayment() {
         const id = document.getElementById('admin-pay-id').value;
@@ -1097,8 +1106,7 @@ const ui = {
         const result=id ? await api.put('lists.php',{id,list_type:type,value:name}) : await api.post('lists.php',{list_type:type,value:name});
         if(!result?.success) return alert(result?.error||'No se pudo guardar la opción.');
 
-        document.getElementById('admin-pay-id').value = '';
-        document.getElementById('admin-pay-name').value = '';
+        this.clearForm('pay');
         await this.renderAdminPayments();
     },
     editAdminPayment(id, name) {
