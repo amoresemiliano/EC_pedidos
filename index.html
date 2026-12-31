@@ -6,7 +6,7 @@
     <title>Compras · Taquería Maravillas</title>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <link href="https://cdn.jsdelivr.net/npm/tom-select@2.2.2/dist/css/tom-select.default.min.css" rel="stylesheet">
-    <link rel="stylesheet" href="style.css?v=7">
+    <link rel="stylesheet" href="style.css?v=8">
 </head>
 <body>
     <!-- Login Screen -->
@@ -201,10 +201,11 @@
                     <option value="">Forma de Pago...</option>
                 </select>
             </div>
-            <button class="btn-secondary" style="margin-top:10px" onclick="ui.saveAdminProvider()">Guardar</button>
-            <button class="btn-secondary" style="margin-top:10px; background:#555;" onclick="ui.clearForm('prov')">Limpiar Formulario</button>
-            
-            <div class="search-field catalog-search"><input type="search" id="admin-prov-search" placeholder="Buscar proveedores..." aria-label="Buscar proveedores" oninput="ui.drawAdminProviders()"><button type="button" class="clear-field" aria-label="Limpiar búsqueda" onclick="ui.clearSearch('admin-prov-search',()=>ui.drawAdminProviders())">×</button></div>
+            <div class="provider-form-actions">
+                <button class="btn-secondary" onclick="ui.saveAdminProvider()">Guardar</button>
+                <button class="btn-neutral" onclick="ui.clearForm('prov')">Limpiar formulario</button>
+            </div>
+            <div class="search-field catalog-search"><input type="search" id="admin-prov-search" placeholder="Buscar proveedores..." aria-label="Buscar proveedores" autocomplete="off" oninput="ui.drawAdminProviders()"><button type="button" class="clear-field" aria-label="Limpiar búsqueda" onclick="ui.clearSearch('admin-prov-search',()=>ui.drawAdminProviders())">×</button></div>
             <div class="table-responsive catalog-table"><table class="excel-table">
                     <thead>
                         <tr>
@@ -313,8 +314,8 @@
     </div> <!-- End Main App Container -->
 
     <script src="https://cdn.jsdelivr.net/npm/tom-select@2.2.2/dist/js/tom-select.complete.min.js"></script>
-    <script src="brand.js?v=2"></script>
-    <script src="order-pdf.js?v=3"></script>
+    <script src="brand.js?v=3"></script>
+    <script src="order-pdf.js?v=4"></script>
     <script src="app.js?v=7"></script>
 </body>
 </html>

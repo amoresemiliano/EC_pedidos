@@ -90,3 +90,31 @@ test('CSV uses UTF-8 BOM and CRLF, preserves ñ, accents and escaped quotes, rea
     assert.equal(rows[1][1],'Cárnicos');
     assert.equal(csv.decode(Uint8Array.from([0x4d,0x61,0xed,0x7a]).buffer),'Maíz');
 });
+test('PDF contact data is in the header and website/tagline stay in the footer',()=>{
+    const {orderPdf}=runtime();
+    const result=orderPdf.build({provider:'Proveedor de prueba',date:'2026-12-31',items:[]});
+    function pos(value){
+        const encoded=Buffer.from(value,'latin1').toString('hex');
+        const match=result.match(new RegExp('1 0 0 1 ([0-9.]+) ([0-9.]+) Tm <'+encoded+'>'));
+        assert.ok(match,value);
+        return match.slice(1).map(Number);
+    }
+    assert.equal(pos('PROVEEDOR')[1],pos('TAQUERÍA MARAVILLAS')[1]);
+    for(const value of ['Calle Palencia 06, Madrid. 28020.','Lunes a sábados 11 a 23 hs','Tel. +34 607 74 03 58','administracion@el-criollo.com']){
+        assert.equal(pos(value)[0],315);
+        assert.ok(pos(value)[1]>pos('PRODUCTO')[1]);
+    }
+    assert.ok(pos('www.el-criollo.com')[1]<67);
+    assert.ok(pos('Tacos hechos con mucho amor, pasión y nuestro ADN 100% MEXA')[1]<67);
+});
+test('provider search follows the form, filters without accents and clears',()=>{
+    const html=fs.readFileSync('index.html','utf8');
+    const modal=html.slice(html.indexOf('id="modal-proveedores"'),html.indexOf('id="admin-prov-list"'));
+    assert.match(modal,/clearForm\('prov'\)[\s\S]*?id="admin-prov-search"[\s\S]*?drawAdminProviders\(\)/);
+    const field={value:'maiz maya',focus(){}};
+    const {ui}=runtime({document:{getElementById:id=>id==='admin-prov-search'?field:null}});
+    const records=[{name:'Maíz Maya'},{name:'Abarrotes'}];
+    assert.equal(ui.filterCatalog('providers',records).map(r=>r.name).join(','),'Maíz Maya');
+    ui.clearSearch('admin-prov-search',()=>{});
+    assert.equal(ui.filterCatalog('providers',records).length,2);
+});

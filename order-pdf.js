@@ -59,7 +59,7 @@ const orderPdf = (() => {
     function build(order) {
         const W=595.28, H=841.89;
         const pages=[];
-        const footerTop=108, bodyFloor=footerTop+17, totalFloor=footerTop+53;
+        const footerTop=67, bodyFloor=footerTop+17, totalFloor=footerTop+53;
         let ops,y;
         const ink='0.06 0.09 0.16', muted='0.40 0.44 0.49', green='0.015 0.25 0.18';
         const text=(x,y,size,value,bold=false,color=ink) =>
@@ -75,17 +75,24 @@ const orderPdf = (() => {
         function start() {
             ops=[];
             ops.push(`q ${logoW} 0 0 ${logoH.toFixed(2)} 40 ${(812-logoH).toFixed(2)} cm /Logo Do Q`);
-            text(275,804,11,brand.name,true,green);
             const headerBottom=812-logoH-14;
             rule(headerBottom);
             text(40,headerBottom-32,23,'Orden de compra',true);
             text(40,headerBottom-53,10,'Referencia: '+reference);
             text(365,headerBottom-53,10,'Fecha: '+String(order.date||'').split(' ')[0]);
             text(40,headerBottom-78,10,'PROVEEDOR',true,muted);
+            text(315,headerBottom-78,10,brand.name.toUpperCase(),true,muted);
+            const contactLines=[brand.address,brand.hours,'Tel. '+brand.phone,brand.email];
+            let contactY=headerBottom-96;
+            for(const detail of contactLines){
+                for(const row of wrap(detail,240,10)){text(315,contactY,10,row);contactY-=15;}
+            }
             y=headerBottom-96;
-            for(const row of wrap(order.provider,500,13)){text(40,y,13,row,true);y-=16;}
-            if(order.phone){text(40,y,10,'Teléfono proveedor: '+order.phone);y-=15;}
-            y-=8;
+            for(const row of wrap(order.provider,250,13)){text(40,y,13,row,true);y-=16;}
+            if(order.phone){
+                for(const row of wrap('Teléfono proveedor: '+order.phone,250,10)){text(40,y,10,row);y-=15;}
+            }
+            y=Math.min(y,contactY)-8;
             rect(40,y-26,515,26,'0.95 0.96 0.97');
             text(50,y-16,9,'PRODUCTO',true);
             right(316,y-16,9,'CANT.',true,50);
@@ -140,18 +147,12 @@ const orderPdf = (() => {
             ops=commands;
             // Footer repeated on every page. Reserve vertical room above it before pagination.
             rect(40,footerTop-2,515,2,'0.96 0.73 0.17');
-            text(40,90,10,brand.tagline,true,green);
+            text(40,49,10,brand.tagline,true,green);
             const iconsH=13, iconsW=iconsH*brand.footerIconsWidth/brand.footerIconsHeight;
             const iconsX=Math.min(555-iconsW,40+width(brand.tagline,10)+7);
-            ops.push(`q ${iconsW.toFixed(2)} 0 0 ${iconsH} ${iconsX.toFixed(2)} 86 cm /FooterIcons Do Q`);
-            text(40,72,9,brand.address,false,ink);
-            text(338,72,9,brand.hours,false,ink);
-            text(40,56,9,'Tel. '+brand.phone,false,green);
-            text(166,56,9,brand.email,false,green);
-            text(402,56,9,brand.website,false,green);
-            rule(42);
-            text(40,27,8,brand.name+' · Orden de compra',false,muted);
-            right(555,27,8,`Página ${i+1} de ${pages.length}`,false,110);
+            ops.push(`q ${iconsW.toFixed(2)} 0 0 ${iconsH} ${iconsX.toFixed(2)} 45 cm /FooterIcons Do Q`);
+            text(40,29,9,brand.website,false,green);
+            right(555,29,8,`Página ${i+1} de ${pages.length}`,false,110);
             const pageId=objects.length+1;
             kids.push(pageId+' 0 R');
             const stream=commands.join('\n')+'\n';

@@ -1,6 +1,8 @@
-# Taquería Maravillas · EC Pedidos (revision 3)
+# Taquería Maravillas · EC Pedidos (revision 4)
 
 ## Phase 1 — UI and read-only verification
+
+If revision 3 is already installed, upload only index.html, style.css, brand.js and order-pdf.js.
 Upload ONLY the changed runtime files to the existing password-protected
 `sistemas/comprasWS-test/` folder. This revision (after aa7a1c7) changes:
 - index.html, style.css, app.js, brand.js, order-pdf.js
@@ -55,7 +57,7 @@ Verify exact cents, known subtotals, and unknown prices separately. No real
 WhatsApp message should be sent during test.
 
 ## Business contacts
-brand.js contains the supplied logo, confirmed business contact details, hours and brand tagline. They are printed in the footer of every PDF page, with the heart, taco and Mexico flag artwork. Update only with confirmed business details.
+brand.js contains the supplied logo, confirmed business contact details, hours and brand tagline. The business address, hours, phone and email appear opposite the supplier in the header. Only the tagline, heart, taco, rectangular Mexican flag artwork, website and page numbering appear in the footer. Update only with confirmed business details.
 
 ## Local verification
 `node --test tests/catalog-pdf.test.cjs` checks selection lifecycle with

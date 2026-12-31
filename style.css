@@ -118,7 +118,10 @@ input.qty-edit{width:86px;flex:none;text-align:center;margin:0}
 .order-total>div{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:16px}
 .order-total>small{display:block;margin-top:5px;color:var(--muted)}
 .order-item .line-price{font-weight:650;color:#00563b}
-.catalog-search{margin:18px 0 10px}
+.provider-form-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:10px}
+.provider-form-actions button{width:100%;min-height:44px}
+.catalog-search{width:100%;margin:18px 0 10px}
+.catalog-search input{display:block;width:100%}
 .catalog-table{max-height:400px}
 .icon-active{color:#006847}
 .icon-inactive,.icon-pending{color:#6B7280}
