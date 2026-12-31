@@ -6,7 +6,7 @@
     <title>Compras · Taquería Maravillas</title>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <link href="https://cdn.jsdelivr.net/npm/tom-select@2.2.2/dist/css/tom-select.default.min.css" rel="stylesheet">
-    <link rel="stylesheet" href="style.css?v=8">
+    <link rel="stylesheet" href="style.css?v=9">
 </head>
 <body>
     <!-- Login Screen -->
@@ -206,10 +206,18 @@
                 <button class="btn-neutral" onclick="ui.clearForm('prov')">Limpiar formulario</button>
             </div>
             <div class="search-field catalog-search"><input type="search" id="admin-prov-search" placeholder="Buscar proveedores..." aria-label="Buscar proveedores" autocomplete="off" oninput="ui.drawAdminProviders()"><button type="button" class="clear-field" aria-label="Limpiar búsqueda" onclick="ui.clearSearch('admin-prov-search',()=>ui.drawAdminProviders())">×</button></div>
+            <div class="catalog-status-filter">
+                <label for="admin-prov-status">Estado</label>
+                <select id="admin-prov-status" aria-label="Filtrar proveedores por estado" onchange="ui.drawAdminProviders()">
+                    <option value="all">Todos</option>
+                    <option value="active">Activos</option>
+                    <option value="inactive">Inactivos</option>
+                </select>
+            </div>
             <div class="table-responsive catalog-table"><table class="excel-table">
                     <thead>
                         <tr>
-                            <th class="check-col"><input type="checkbox" onclick="ui.toggleSelectAll(this, 'prov-check')"></th>
+                            <th class="check-col"><input type="checkbox" id="admin-prov-select-all" aria-label="Seleccionar todos los proveedores visibles" onclick="ui.toggleSelectAll(this, 'prov-check')"></th>
                             <th>Nombre</th>
                             <th class="catalog-extra">Teléfono</th>
                             <th class="catalog-extra">Ciudad</th>
@@ -273,8 +281,16 @@
                 <button class="btn-secondary" onclick="ui.saveAdminProduct()">Guardar</button>
             </div>
             <div class="search-field catalog-search"><input type="search" id="admin-prod-search" placeholder="Buscar productos..." aria-label="Buscar productos" oninput="ui.drawAdminProducts()"><button type="button" class="clear-field" aria-label="Limpiar búsqueda" onclick="ui.clearSearch('admin-prod-search',()=>ui.drawAdminProducts())">×</button></div>
+            <div class="catalog-status-filter">
+                <label for="admin-prod-status">Estado</label>
+                <select id="admin-prod-status" aria-label="Filtrar productos por estado" onchange="ui.drawAdminProducts()">
+                    <option value="all">Todos</option>
+                    <option value="active">Activos</option>
+                    <option value="inactive">Inactivos</option>
+                </select>
+            </div>
             <div class="table-responsive catalog-table"><table class="excel-table">
-                    <thead><tr><th class="check-col"><input type="checkbox" onclick="ui.toggleSelectAll(this, 'prod-check')"></th><th>Producto</th><th class="catalog-extra">Proveedor</th><th class="catalog-extra">Familia</th><th class="catalog-extra">Ud</th><th class="catalog-extra">Precio</th><th>Acciones</th></tr></thead>
+                    <thead><tr><th class="check-col"><input type="checkbox" id="admin-prod-select-all" aria-label="Seleccionar todos los productos visibles" onclick="ui.toggleSelectAll(this, 'prod-check')"></th><th>Producto</th><th class="catalog-extra">Proveedor</th><th class="catalog-extra">Familia</th><th class="catalog-extra">Ud</th><th class="catalog-extra">Precio</th><th>Acciones</th></tr></thead>
                     <tbody id="admin-prod-list"></tbody>
                 </table>
             </div>
@@ -316,6 +332,6 @@
     <script src="https://cdn.jsdelivr.net/npm/tom-select@2.2.2/dist/js/tom-select.complete.min.js"></script>
     <script src="brand.js?v=3"></script>
     <script src="order-pdf.js?v=4"></script>
-    <script src="app.js?v=7"></script>
+    <script src="app.js?v=8"></script>
 </body>
 </html>

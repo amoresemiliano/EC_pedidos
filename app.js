@@ -385,9 +385,14 @@ const ui = {
         field.focus();
     },
     filterCatalog(type, records) {
-        const input=document.getElementById(type==='products'?'admin-prod-search':'admin-prov-search');
-        const query=input?.value || '';
-        return records.filter(r=>matchesSearch([r.name,r.provider_name,r.family,r.city,r.phone].filter(Boolean).join(' '),query));
+        const prefix=type==='products'?'admin-prod':'admin-prov';
+        const query=document.getElementById(prefix+'-search')?.value || '';
+        const status=document.getElementById(prefix+'-status')?.value || 'all';
+        return records.filter(r=>{
+            if(status==='active' && !active(r)) return false;
+            if(status==='inactive' && active(r)) return false;
+            return matchesSearch([r.name,r.provider_name,r.family,r.city,r.phone].filter(Boolean).join(' '),query);
+        });
     },
     statusAction(type, record) {
         const available=hasStatus(record);
@@ -759,6 +764,8 @@ const ui = {
                 </td>
             </tr>
         `).join('') || '<tr><td colspan="6">No hay proveedores que coincidan.</td></tr>';
+        const selectAll=document.getElementById('admin-prov-select-all');
+        if(selectAll){selectAll.checked=false;selectAll.indeterminate=false;}
         this.toggleBulkBtn('providers');
     },
 
@@ -987,6 +994,8 @@ const ui = {
                 </td>
             </tr>
         `}).join('') || '<tr><td colspan="7">No hay productos que coincidan.</td></tr>';
+        const selectAll=document.getElementById('admin-prod-select-all');
+        if(selectAll){selectAll.checked=false;selectAll.indeterminate=false;}
         this.toggleBulkBtn('products');
     },
     async saveAdminProduct() {

@@ -118,3 +118,33 @@ test('provider search follows the form, filters without accents and clears',()=>
     ui.clearSearch('admin-prov-search',()=>{});
     assert.equal(ui.filterCatalog('providers',records).length,2);
 });
+test('catalog status combines with accent-insensitive search in both admin modals',()=>{
+    const html=fs.readFileSync('index.html','utf8');
+    const fields={};
+    const {ui}=runtime({document:{getElementById:id=>fields[id]||null}});
+    const records=[
+        {id:1,name:'Maíz',is_active:1},
+        {id:2,name:'Maíz añejo',is_active:'0'},
+        {id:3,name:'Limón',is_active:'1'},
+        {id:4,name:'Piñón',is_active:0}
+    ];
+    for(const [type,prefix,method] of [['products','prod','drawAdminProducts'],['providers','prov','drawAdminProviders']]){
+        const select=html.match(new RegExp('<select id="admin-'+prefix+'-status"[^>]+>[\\s\\S]*?</select>'))?.[0];
+        assert.ok(select);
+        assert.ok(select.includes('onchange="ui.'+method+'()"'));
+        for(const status of ['all','active','inactive']) assert.ok(select.includes('value="'+status+'"'));
+        const search=fields['admin-'+prefix+'-search']={value:'',focus(){}};
+        const state=fields['admin-'+prefix+'-status']={value:'all'};
+        const ids=()=>ui.filterCatalog(type,records).map(r=>r.id).join(',');
+        assert.equal(ids(),'1,2,3,4');
+        state.value='active';assert.equal(ids(),'1,3');
+        state.value='inactive';assert.equal(ids(),'2,4');
+        search.value='maiz';assert.equal(ids(),'2');
+        state.value='active';assert.equal(ids(),'1');
+        state.value='all';assert.equal(ids(),'1,2');
+        state.value='inactive';ui.clearSearch('admin-'+prefix+'-search',()=>{});
+        assert.equal(ids(),'2,4');
+        records[1].is_active=1;assert.equal(ids(),'4');
+        records[1].is_active='0';
+    }
+});

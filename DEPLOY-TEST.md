@@ -1,8 +1,9 @@
-# Taquería Maravillas · EC Pedidos (revision 4)
+# Taquería Maravillas · EC Pedidos (revision 5)
 
 ## Phase 1 — UI and read-only verification
 
-If revision 3 is already installed, upload only index.html, style.css, brand.js and order-pdf.js.
+If revision 4 is already installed, upload only index.html, style.css and app.js.
+If revision 3 is installed, also upload brand.js and order-pdf.js.
 Upload ONLY the changed runtime files to the existing password-protected
 `sistemas/comprasWS-test/` folder. This revision (after aa7a1c7) changes:
 - index.html, style.css, app.js, brand.js, order-pdf.js
@@ -22,7 +23,7 @@ Acceptance (no DB writes):
 3. Add a product, download the draft PDF and verify prices, amounts and totals.
    A zero/missing catalog price is marked pending, never silently estimated.
 4. Download an old order: prices that were not stored are marked unknown.
-5. In Configuration: products/providers search without accents; activation
+5. In Configuration: products/providers search without accents and filter Todos / Activos / Inactivos; activation
    buttons in Actions, users/lists also have activation. They report pending
    MySQL setup until their columns are enabled.
 6. Export CSV: UTF-8 BOM + semicolon + CRLF for Excel. Verify accented names.
