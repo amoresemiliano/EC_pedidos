@@ -3,19 +3,22 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Pedidos El Criollo</title>
+    <title>Compras · Taquería Maravillas</title>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <link href="https://cdn.jsdelivr.net/npm/tom-select@2.2.2/dist/css/tom-select.default.min.css" rel="stylesheet">
-    <link rel="stylesheet" href="style.css?v=5">
+    <link rel="stylesheet" href="style.css?v=11">
 </head>
 <body>
     <!-- Login Screen -->
     <div id="login-screen" class="login-container">
         <div class="login-box">
-            <img src="logo.png" alt="El Criollo" class="logo">
-            <h2>Acceso al Sistema</h2>
-            <input type="text" id="login-user" placeholder="Usuario">
-            <input type="password" id="login-pass" placeholder="Contraseña">
+            <img id="login-logo" alt="Taquería Maravillas by El Criollo" class="logo">
+            <h2>Gestión de Compras</h2>
+            <p>Accede con tu cuenta de Taquería Maravillas.</p>
+            <label for="login-user">Usuario</label>
+            <input type="text" id="login-user" placeholder="Usuario" autocomplete="username">
+            <label for="login-pass">Contraseña</label>
+            <input type="password" id="login-pass" placeholder="Contraseña" autocomplete="current-password">
             <button class="btn-secondary" onclick="auth.login()">Ingresar</button>
             <p id="login-error" class="error-msg"></p>
         </div>
@@ -24,26 +27,28 @@
     <!-- Main App (Hidden by default) -->
     <div id="app-container" style="display: none;">
     <header class="header">
-        <img src="logo.png" alt="El Criollo" class="logo">
+        <div class="brand"><img id="header-logo" alt="Taquería Maravillas" class="logo"><div class="brand-copy"><strong>Compras</strong></div></div>
         <div class="user-info">
             <span id="current-user-display"></span>
-            <button class="btn-logout" onclick="auth.logout()">Salir</button>
+            <button class="btn-logout" onclick="auth.logout()"><i class="fas fa-sign-out-alt" aria-hidden="true"></i> Salir</button>
         </div>
     </header>
 
     <nav class="tab-nav">
-        <button class="tab-btn active" onclick="ui.openTab('pedidos')">Pedidos</button>
-        <button class="tab-btn" onclick="ui.openTab('historial')">Historial</button>
-        <button class="tab-btn" id="tab-btn-config" onclick="ui.openTab('configuracion')" style="display: none;">Configuración</button>
+        <button class="tab-btn active" onclick="ui.openTab('pedidos')"><i class="fas fa-cart-shopping" aria-hidden="true"></i> Pedidos</button>
+        <button class="tab-btn" onclick="ui.openTab('historial')"><i class="fas fa-clock-rotate-left" aria-hidden="true"></i> Historial</button>
+        <button class="tab-btn" id="tab-btn-config" onclick="ui.openTab('configuracion')" style="display: none;"><i class="fas fa-gear" aria-hidden="true"></i> Configuración</button>
     </nav>
 
     <main class="container">
         <section id="pedidos" class="tab-content active">
+            <div class="page-heading"><h1>Nueva orden de compra</h1><p>Selecciona el proveedor y prepara tu pedido.</p></div>
+            <div class="order-layout"><div>
             <div class="config-section">
-                <label>Proveedor</label>
-                <select id="provider-select" onchange="ui.handleProviderChange()">
-                    <option value="new">-- Nuevo Proveedor --</option>
-                </select>
+                <h2 class="card-heading">Proveedor</h2>
+                <label for="provider-select">Proveedor activo</label>
+                <div class="select-clear"><select id="provider-select"><option value="">Selecciona un proveedor</option></select>
+                    <button type="button" class="clear-field" aria-label="Limpiar proveedor" title="Limpiar proveedor" onclick="ui.clearTom('providers')">×</button></div>
                 <div id="new-provider-fields" style="display:none; margin-top: 10px;">
                     <input type="text" id="provider-name" placeholder="Nombre (Ej: Frutas Pepe)">
                     <input type="tel" id="provider-phone" placeholder="WhatsApp (Ej: 34600000000)">
@@ -52,34 +57,48 @@
             </div>
 
             <div class="order-form">
+                <h2 class="card-heading">Añadir productos</h2>
                 <div class="form-row">
-                    <div style="flex: 2; min-width: 200px;">
-                        <select id="product-select"></select>
+                    <div class="product-input">
+                        <label for="product-select">Producto</label>
+                        <div class="select-clear"><select id="product-select"></select><button type="button" class="clear-field" aria-label="Limpiar producto" title="Limpiar producto" onclick="ui.clearTom('products')">×</button></div>
                     </div>
-                    <input type="number" id="quantity" placeholder="Cant." min="0.1" step="0.1" style="flex: 1; max-width: 100px;">
+                    <div class="quantity-input"><label for="quantity">Cantidad</label><input type="number" id="quantity" placeholder="0" min="0.01" step="0.01"></div>
                 </div>
-                <button onclick="orderManager.addItem()" class="btn-secondary" style="margin-top:10px;">Añadir a la Lista</button>
+                <p id="product-count" class="product-count" aria-live="polite"></p>
+                <button id="add-product-btn" onclick="orderManager.addItem()" class="btn-secondary" style="margin-top:10px;"><i class="fas fa-plus" aria-hidden="true"></i> Añadir al pedido</button>
             </div>
 
-            <div class="summary">
+            </div><div class="summary">
+                <h2 class="card-heading">Resumen de la orden</h2>
                 <ul id="order-list"></ul>
+                <div id="order-total" class="order-total" hidden>
+                    <div><strong id="order-total-label">Total estimado</strong><strong id="order-total-value"></strong></div>
+                    <small id="order-total-note"></small>
+                </div>
+                <div class="order-actions">
                 <button id="send-whatsapp" onclick="orderManager.sendOrder()" class="btn-whatsapp">
-                    Enviar Orden por WhatsApp
+                    <i class="fab fa-whatsapp" aria-hidden="true"></i> Guardar y abrir WhatsApp
                 </button>
+                <button id="btn-save-order" class="btn-neutral" onclick="orderManager.saveOrder()"><i class="fas fa-save" aria-hidden="true"></i> Guardar orden</button>
+                <button id="btn-save-pdf" class="btn-secondary" onclick="orderManager.saveOrder(false, true)"><i class="fas fa-file-pdf" aria-hidden="true"></i> Guardar y descargar PDF</button>
+                <button id="btn-download-pdf" class="btn-neutral preview-pdf" onclick="orderManager.downloadPdf()"><i class="fas fa-file-pdf" aria-hidden="true"></i> Descargar borrador</button>
                 <button id="btn-update-order" onclick="orderManager.updateOrder()" class="btn-secondary" style="display:none; margin-top: 10px; background-color: #f39c12;">
                     Guardar Cambios en la Orden
                 </button>
                 <button id="btn-cancel-edit" onclick="orderManager.cancelEdit()" class="btn-secondary" style="display:none; margin-top: 10px; background-color: #555;">
                     Cancelar Edición
                 </button>
-            </div>
+                </div>
+            </div></div>
         </section>
 
         <section id="historial" class="tab-content">
+            <div class="page-heading"><h1>Historial de pedidos</h1><p>Consulta, reutiliza o descarga tus órdenes.</p></div>
             <div class="config-section" style="margin-bottom: 15px;">
                 <div class="form-row" style="align-items: center;">
-                    <input type="text" id="filter-ref" placeholder="Buscar Ref..." onkeyup="ui.filterHistory()">
-                    <input type="text" id="filter-provider" placeholder="Proveedor..." onkeyup="ui.filterHistory()">
+                    <div class="search-field"><input type="search" id="filter-ref" aria-label="Buscar referencia" placeholder="Buscar Ref..." oninput="ui.filterHistory()"><button type="button" class="clear-field" aria-label="Limpiar referencia" onclick="ui.clearSearch('filter-ref',()=>ui.filterHistory())">×</button></div>
+                    <div class="search-field"><input type="search" id="filter-provider" aria-label="Buscar proveedor" placeholder="Proveedor..." oninput="ui.filterHistory()"><button type="button" class="clear-field" aria-label="Limpiar búsqueda de proveedor" onclick="ui.clearSearch('filter-provider',()=>ui.filterHistory())">×</button></div>
                     <div style="display: flex; gap: 5px; flex: 2; min-width: 250px;">
                         <input type="date" id="filter-date-start" onchange="ui.filterHistory()" style="margin-bottom:0;" title="Desde">
                         <input type="date" id="filter-date-end" onchange="ui.filterHistory()" style="margin-bottom:0;" title="Hasta">
@@ -111,6 +130,7 @@
         </section>
 
         <section id="configuracion" class="tab-content">
+            <div class="page-heading"><h1>Configuración</h1><p>Administra el catálogo y los usuarios.</p></div>
             <div class="config-section">
                 <h3>Administración del Sistema</h3>
                 <div class="form-row" style="margin-top: 15px;">
@@ -148,6 +168,7 @@
             <span class="close" onclick="ui.closeModal('modal-detalle')">&times;</span>
             <h3 id="modal-title"></h3>
             <div id="modal-items"></div>
+            <button id="modal-download-pdf" class="btn-neutral"><i class="fas fa-file-pdf" aria-hidden="true"></i> Descargar PDF</button>
         </div>
     </div>
 
@@ -155,42 +176,47 @@
     
     <!-- Proveedores -->
     <div id="modal-proveedores" class="modal">
-        <div class="modal-content" style="max-width: 800px;">
-            <span class="close" onclick="ui.closeModal('modal-proveedores')">&times;</span>
-            <h3>Gestionar Proveedores</h3>
+        <div class="modal-content catalog-modal admin-modal">
+            <div class="admin-toolbar">
+                <h3>Gestionar Proveedores</h3>
+                <div class="catalog-filters">
+                    <div class="search-field catalog-search">
+                        <i class="fas fa-search catalog-search-icon" aria-hidden="true"></i>
+                        <input type="search" id="admin-prov-search" placeholder="Buscar..." aria-label="Buscar proveedores" autocomplete="off" oninput="ui.drawAdminProviders()">
+                        <button type="button" class="clear-field" aria-label="Limpiar búsqueda" onclick="ui.clearSearch('admin-prov-search',()=>ui.drawAdminProviders())">×</button>
+                    </div>
+                    <select id="admin-prov-status" class="catalog-status-filter" aria-label="Filtrar proveedores por estado" onchange="ui.drawAdminProviders()">
+                        <option value="all">Todos</option>
+                        <option value="active">Activos</option>
+                        <option value="inactive">Inactivos</option>
+                    </select>
+                </div>
+                <div class="admin-toolbar-actions">
+                    <button type="button" class="admin-tool admin-tool-save" title="Guardar" aria-label="Guardar" onclick="ui.saveAdminProvider()"><i class="fas fa-save" aria-hidden="true"></i></button>
+                    <button type="button" class="admin-tool" title="Limpiar formulario" aria-label="Limpiar formulario" onclick="ui.clearForm('prov')"><i class="fas fa-rotate-right" aria-hidden="true"></i></button>
+                    <button type="button" class="admin-tool" title="Cerrar" aria-label="Cerrar" onclick="ui.closeModal('modal-proveedores')"><i class="fas fa-xmark" aria-hidden="true"></i></button>
+                </div>
+            </div>
             <input type="hidden" id="admin-prov-id">
-            
-            <div class="form-row" style="margin-top: 15px;">
-                <input type="text" id="admin-prov-name" placeholder="Nombre Proveedor">
-                <input type="text" id="admin-prov-phone" placeholder="WhatsApp">
-                <input type="text" id="admin-prov-email" placeholder="Email">
+            <div class="admin-form admin-form-three">
+                <input type="text" id="admin-prov-name" placeholder="Nombre Proveedor" aria-label="Nombre del proveedor">
+                <input type="text" id="admin-prov-phone" placeholder="WhatsApp" aria-label="WhatsApp">
+                <input type="text" id="admin-prov-email" placeholder="Email" aria-label="Email">
+                <input type="text" id="admin-prov-cif" placeholder="CIF" aria-label="CIF">
+                <input type="text" id="admin-prov-address" placeholder="Domicilio" aria-label="Domicilio">
+                <input type="text" id="admin-prov-city" placeholder="Ciudad" aria-label="Ciudad">
+                <input type="text" id="admin-prov-contact" placeholder="Persona de Contacto" aria-label="Persona de contacto">
+                <select id="admin-prov-family" aria-label="Familia asociada"><option value="">Familia Asociada...</option></select>
+                <select id="admin-prov-payment" aria-label="Forma de pago"><option value="">Forma de Pago...</option></select>
             </div>
-            <div class="form-row">
-                <input type="text" id="admin-prov-cif" placeholder="CIF">
-                <input type="text" id="admin-prov-address" placeholder="Domicilio">
-                <input type="text" id="admin-prov-city" placeholder="Ciudad">
-            </div>
-            <div class="form-row">
-                <input type="text" id="admin-prov-contact" placeholder="Persona de Contacto">
-                <select id="admin-prov-family">
-                    <option value="">Familia Asociada...</option>
-                </select>
-                <select id="admin-prov-payment">
-                    <option value="">Forma de Pago...</option>
-                </select>
-            </div>
-            <button class="btn-secondary" style="margin-top:10px" onclick="ui.saveAdminProvider()">Guardar</button>
-            <button class="btn-secondary" style="margin-top:10px; background:#555;" onclick="ui.clearForm('prov')">Limpiar Formulario</button>
-            
-            <div class="table-responsive" style="margin-top: 20px; max-height:300px;">
-                <table class="excel-table">
+            <div class="table-responsive catalog-table"><table class="excel-table">
                     <thead>
                         <tr>
-                            <th class="check-col"><input type="checkbox" onclick="ui.toggleSelectAll(this, 'prov-check')"></th>
+                            <th class="check-col"><input type="checkbox" id="admin-prov-select-all" aria-label="Seleccionar todos los proveedores visibles" onclick="ui.toggleSelectAll(this, 'prov-check')"></th>
                             <th>Nombre</th>
-                            <th>Teléfono</th>
-                            <th>Ciudad</th>
-                            <th>Familia</th>
+                            <th class="catalog-extra">Teléfono</th>
+                            <th class="catalog-extra">Ciudad</th>
+                            <th class="catalog-extra">Familia</th>
                             <th>Acciones</th>
                         </tr>
                     </thead>
@@ -203,23 +229,38 @@
 
     <!-- Usuarios -->
     <div id="modal-usuarios" class="modal">
-        <div class="modal-content">
-            <span class="close" onclick="ui.closeModal('modal-usuarios')">&times;</span>
-            <h3>Gestionar Usuarios</h3>
-            <input type="hidden" id="admin-user-id">
-            <div class="form-row" style="margin-top: 15px;">
-                <input type="text" id="admin-user-fullname" placeholder="Nombre Completo">
-                <input type="text" id="admin-user-name" placeholder="Usuario (Login)">
+        <div class="modal-content admin-modal">
+            <div class="admin-toolbar">
+                <h3>Gestionar Usuarios</h3>
+                <div class="catalog-filters">
+                    <div class="search-field catalog-search">
+                        <i class="fas fa-search catalog-search-icon" aria-hidden="true"></i>
+                        <input type="search" id="admin-user-search" placeholder="Buscar..." aria-label="Buscar usuarios" autocomplete="off" oninput="ui.drawAdminUsers()">
+                        <button type="button" class="clear-field" aria-label="Limpiar búsqueda" onclick="ui.clearSearch('admin-user-search',()=>ui.drawAdminUsers())">×</button>
+                    </div>
+                    <select id="admin-user-status" class="catalog-status-filter" aria-label="Filtrar usuarios por estado" onchange="ui.drawAdminUsers()">
+                        <option value="all">Todos</option>
+                        <option value="active">Activos</option>
+                        <option value="inactive">Inactivos</option>
+                    </select>
+                </div>
+                <div class="admin-toolbar-actions">
+                    <button type="button" class="admin-tool admin-tool-save" title="Guardar" aria-label="Guardar" onclick="ui.saveAdminUser()"><i class="fas fa-save" aria-hidden="true"></i></button>
+                    <button type="button" class="admin-tool" title="Limpiar formulario" aria-label="Limpiar formulario" onclick="ui.clearForm('user')"><i class="fas fa-rotate-right" aria-hidden="true"></i></button>
+                    <button type="button" class="admin-tool" title="Cerrar" aria-label="Cerrar" onclick="ui.closeModal('modal-usuarios')"><i class="fas fa-xmark" aria-hidden="true"></i></button>
+                </div>
             </div>
-            <div class="form-row">
-                <input type="password" id="admin-user-pass" placeholder="Contraseña">
-                <select id="admin-user-role">
+            <input type="hidden" id="admin-user-id">
+            <div class="admin-form">
+                <input type="text" id="admin-user-fullname" placeholder="Nombre Completo" aria-label="Nombre completo">
+                <input type="text" id="admin-user-name" placeholder="Usuario (Login)" aria-label="Usuario">
+                <input type="password" id="admin-user-pass" placeholder="Contraseña" aria-label="Contraseña" autocomplete="new-password">
+                <select id="admin-user-role" aria-label="Rol">
                     <option value="user">Usuario Regular</option>
                     <option value="admin">Administrador</option>
                 </select>
-                <button class="btn-secondary" onclick="ui.saveAdminUser()">Guardar</button>
             </div>
-            <div class="table-responsive" style="margin-top: 20px;">
+            <div class="table-responsive catalog-table">
                 <table class="excel-table">
                     <thead><tr><th>Nombre</th><th>Login</th><th>Rol</th><th>Acciones</th></tr></thead>
                     <tbody id="admin-user-list"></tbody>
@@ -230,27 +271,39 @@
 
     <!-- Productos -->
     <div id="modal-productos" class="modal">
-        <div class="modal-content" style="max-width: 800px;">
-            <span class="close" onclick="ui.closeModal('modal-productos')">&times;</span>
-            <h3>Gestionar Productos</h3>
+        <div class="modal-content catalog-modal admin-modal">
+            <div class="admin-toolbar">
+                <h3>Gestionar Productos</h3>
+                <div class="catalog-filters">
+                    <div class="search-field catalog-search">
+                        <i class="fas fa-search catalog-search-icon" aria-hidden="true"></i>
+                        <input type="search" id="admin-prod-search" placeholder="Buscar..." aria-label="Buscar productos" autocomplete="off" oninput="ui.drawAdminProducts()">
+                        <button type="button" class="clear-field" aria-label="Limpiar búsqueda" onclick="ui.clearSearch('admin-prod-search',()=>ui.drawAdminProducts())">×</button>
+                    </div>
+                    <select id="admin-prod-status" class="catalog-status-filter" aria-label="Filtrar productos por estado" onchange="ui.drawAdminProducts()">
+                        <option value="all">Todos</option>
+                        <option value="active">Activos</option>
+                        <option value="inactive">Inactivos</option>
+                    </select>
+                </div>
+                <div class="admin-toolbar-actions">
+                    <button type="button" class="admin-tool admin-tool-save" title="Guardar" aria-label="Guardar" onclick="ui.saveAdminProduct()"><i class="fas fa-save" aria-hidden="true"></i></button>
+                    <button type="button" class="admin-tool" title="Limpiar formulario" aria-label="Limpiar formulario" onclick="ui.clearForm('prod')"><i class="fas fa-rotate-right" aria-hidden="true"></i></button>
+                    <button type="button" class="admin-tool" title="Cerrar" aria-label="Cerrar" onclick="ui.closeModal('modal-productos')"><i class="fas fa-xmark" aria-hidden="true"></i></button>
+                </div>
+            </div>
             <input type="hidden" id="admin-prod-id">
-            <div class="form-row" style="margin-top: 15px;">
-                <input type="text" id="admin-prod-name" placeholder="Nombre del Producto">
-                <select id="admin-prod-provider" multiple></select>
+            <div class="admin-form admin-form-three">
+                <input type="text" id="admin-prod-name" placeholder="Nombre del Producto" aria-label="Nombre del producto">
+                <div class="admin-field-wide"><select id="admin-prod-provider" multiple aria-label="Proveedores"></select></div>
+                <select id="admin-prod-family" aria-label="Familia"><option value="">Familia</option></select>
+                <select id="admin-prod-category" aria-label="Categoría"><option value="">Categoría</option></select>
+                <select id="admin-prod-subcategory" aria-label="Subcategoría"><option value="">Subcategoría</option></select>
+                <select id="admin-prod-unit" aria-label="Unidad de medida"><option value="">Ud. Medida</option></select>
+                <input type="number" id="admin-prod-price" placeholder="Precio (€), opcional" aria-label="Precio en euros (opcional)" min="0" step="0.01">
             </div>
-            <div class="form-row">
-                <select id="admin-prod-family"><option value="">Familia</option></select>
-                <select id="admin-prod-category"><option value="">Categoría</option></select>
-                <select id="admin-prod-subcategory"><option value="">Subcategoría</option></select>
-            </div>
-            <div class="form-row">
-                <select id="admin-prod-unit"><option value="">Ud. Medida</option></select>
-                <input type="number" id="admin-prod-price" placeholder="Precio (Opcional)" step="0.01">
-                <button class="btn-secondary" onclick="ui.saveAdminProduct()">Guardar</button>
-            </div>
-            <div class="table-responsive" style="margin-top: 20px; max-height:300px;">
-                <table class="excel-table">
-                    <thead><tr><th class="check-col"><input type="checkbox" onclick="ui.toggleSelectAll(this, 'prod-check')"></th><th>Producto</th><th>Proveedor</th><th>Familia</th><th>Ud</th><th>Precio</th><th>Acciones</th></tr></thead>
+            <div class="table-responsive catalog-table"><table class="excel-table">
+                    <thead><tr><th class="check-col"><input type="checkbox" id="admin-prod-select-all" aria-label="Seleccionar todos los productos visibles" onclick="ui.toggleSelectAll(this, 'prod-check')"></th><th>Producto</th><th class="catalog-extra">Proveedor</th><th class="catalog-extra">Familia</th><th class="catalog-extra">Ud</th><th class="catalog-extra">Precio</th><th>Acciones</th></tr></thead>
                     <tbody id="admin-prod-list"></tbody>
                 </table>
             </div>
@@ -260,25 +313,39 @@
 
     <!-- Formas de Pago / Listas Desplegables -->
     <div id="modal-pagos" class="modal">
-        <div class="modal-content" style="max-width: 500px;">
-            <span class="close" onclick="ui.closeModal('modal-pagos')">&times;</span>
-            <h3>Listas Desplegables</h3>
-            <p style="font-size: 0.8rem; margin-bottom: 10px; color:#666;">Selecciona la lista que deseas administrar:</p>
-            
-            <select id="admin-list-type" onchange="ui.renderAdminPayments()" style="margin-bottom: 15px;">
-                <option value="payment_methods">Formas de Pago</option>
-                <option value="families">Familias de Productos</option>
-                <option value="categories">Categorías</option>
-                <option value="subcategories">Subcategorías</option>
-                <option value="units">Unidades de Medida</option>
-            </select>
-
-            <input type="hidden" id="admin-pay-id">
-            <div class="form-row" style="margin-top: 15px;">
-                <input type="text" id="admin-pay-name" placeholder="Nombre del elemento...">
-                <button class="btn-secondary" onclick="ui.saveAdminPayment()">Guardar</button>
+        <div class="modal-content admin-modal">
+            <div class="admin-toolbar">
+                <h3>Listas Desplegables</h3>
+                <div class="catalog-filters">
+                    <div class="search-field catalog-search">
+                        <i class="fas fa-search catalog-search-icon" aria-hidden="true"></i>
+                        <input type="search" id="admin-pay-search" placeholder="Buscar..." aria-label="Buscar opciones" autocomplete="off" oninput="ui.drawAdminPayments()">
+                        <button type="button" class="clear-field" aria-label="Limpiar búsqueda" onclick="ui.clearSearch('admin-pay-search',()=>ui.drawAdminPayments())">×</button>
+                    </div>
+                    <select id="admin-pay-status" class="catalog-status-filter" aria-label="Filtrar opciones por estado" onchange="ui.drawAdminPayments()">
+                        <option value="all">Todos</option>
+                        <option value="active">Activos</option>
+                        <option value="inactive">Inactivos</option>
+                    </select>
+                </div>
+                <div class="admin-toolbar-actions">
+                    <button type="button" class="admin-tool admin-tool-save" title="Guardar" aria-label="Guardar" onclick="ui.saveAdminPayment()"><i class="fas fa-save" aria-hidden="true"></i></button>
+                    <button type="button" class="admin-tool" title="Limpiar formulario" aria-label="Limpiar formulario" onclick="ui.clearForm('pay')"><i class="fas fa-rotate-right" aria-hidden="true"></i></button>
+                    <button type="button" class="admin-tool" title="Cerrar" aria-label="Cerrar" onclick="ui.closeModal('modal-pagos')"><i class="fas fa-xmark" aria-hidden="true"></i></button>
+                </div>
             </div>
-            <div class="table-responsive" style="margin-top: 20px; max-height:300px;">
+            <input type="hidden" id="admin-pay-id">
+            <div class="admin-form">
+                <select id="admin-list-type" aria-label="Tipo de lista" onchange="ui.clearForm('pay');ui.renderAdminPayments()">
+                    <option value="payment_methods">Formas de Pago</option>
+                    <option value="families">Familias de Productos</option>
+                    <option value="categories">Categorías</option>
+                    <option value="subcategories">Subcategorías</option>
+                    <option value="units">Unidades de Medida</option>
+                </select>
+                <input type="text" id="admin-pay-name" placeholder="Nombre del elemento..." aria-label="Nombre del elemento">
+            </div>
+            <div class="table-responsive catalog-table">
                 <table class="excel-table">
                     <thead><tr><th>Nombre</th><th>Acciones</th></tr></thead>
                     <tbody id="admin-pay-list"></tbody>
@@ -290,6 +357,8 @@
     </div> <!-- End Main App Container -->
 
     <script src="https://cdn.jsdelivr.net/npm/tom-select@2.2.2/dist/js/tom-select.complete.min.js"></script>
-    <script src="app.js?v=5"></script>
+    <script src="brand.js?v=3"></script>
+    <script src="order-pdf.js?v=4"></script>
+    <script src="app.js?v=9"></script>
 </body>
 </html>

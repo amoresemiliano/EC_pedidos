@@ -1,13 +1,62 @@
 <?php
 require_once 'db_connect.php';
+require_once 'auth.php';
 
 $method = $_SERVER['REQUEST_METHOD'];
+$user = requireAppUser($pdo, $method === 'PUT' || $method === 'DELETE');
 $data = getJsonInput();
+
+$pricesAvailable = schemaColumnAvailable($pdo, 'order_items', 'unit_price');
+function validateOrderCatalog($pdo, $data, $editing = false) {
+    $providerId = filter_var($data['provider_id'], FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+    if (!$providerId || !is_array($data['items']) || !$data['items']) {
+        jsonResponse(['error' => 'Selecciona un proveedor y productos válidos.'], 400);
+    }
+    $providerActive = catalogStatusAvailable($pdo, 'providers') ? ' AND is_active = 1' : '';
+    $stmt = $pdo->prepare('SELECT name FROM providers WHERE id = ?' . $providerActive);
+    $stmt->execute([$providerId]);
+    $provider = $stmt->fetch();
+    if (!$provider) jsonResponse(['error' => 'El proveedor no está activo.'], 409);
+    $productActive = catalogStatusAvailable($pdo, 'products') ? ' AND p.is_active = 1' : '';
+    $stmt = $pdo->prepare('SELECT p.name, p.unit, p.price FROM products p JOIN product_providers pp ON pp.product_id = p.id WHERE p.id = ? AND pp.provider_id = ?' . $productActive);
+    $items = [];
+    $oldItems = [];
+    if ($editing) {
+        $oldStmt = $pdo->prepare('SELECT id, product_name, unit, unit_price FROM order_items WHERE order_id = ?');
+        $oldStmt->execute([$data['id']]);
+        foreach ($oldStmt->fetchAll() as $old) $oldItems[(int)$old['id']] = $old;
+    }
+    foreach ($data['items'] as $item) {
+        $id = filter_var($item['id'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+        $qty = filter_var($item['qty'] ?? null, FILTER_VALIDATE_FLOAT);
+        if (!$id || $qty === false || !is_finite($qty) || $qty < 0.01 || $qty > 99999999.99 || abs($qty - round($qty, 2)) > 0.000001) {
+            jsonResponse(['error' => 'Producto o cantidad no válidos (máximo dos decimales).'], 400);
+        }
+        $stmt->execute([$id, $providerId]);
+        $product = $stmt->fetch();
+        if (!$product) jsonResponse(['error' => 'Hay productos inactivos o no asociados al proveedor.'], 409);
+        // Zero is the old catalogue's default for an unknown price. Never invent a historical price.
+        $price = isset($product['price']) && (float)$product['price'] > 0 ? $product['price'] : null;
+        if ($editing && isset($item['line_id'])) {
+            $lineId = (int)$item['line_id'];
+            $old = $oldItems[$lineId] ?? null;
+            if (!$old || $old['product_name'] !== $product['name'] || $old['unit'] !== $product['unit']) {
+                jsonResponse(['error'=>'La línea histórica ya no coincide con el producto. Recarga la orden.'],409);
+            }
+            $price = $old['unit_price'];
+            unset($oldItems[$lineId]);
+        }
+        $items[] = ['name' => $product['name'], 'qty' => $qty, 'unit' => $product['unit'], 'unit_price' => $price];
+    }
+    $data['provider'] = $provider['name'];
+    $data['items'] = $items;
+    return $data;
+}
 
 switch ($method) {
     case 'GET':
-        $role = isset($_GET['role']) ? $_GET['role'] : 'user';
-        $user_name = isset($_GET['user']) ? $_GET['user'] : '';
+        $role = $user['role'];
+        $user_name = $user['name'];
 
         if ($role === 'admin') {
             $stmtOrders = $pdo->query('SELECT id, ref, provider_name as provider, user_name as user, created_at as date FROM orders ORDER BY created_at DESC');
@@ -25,7 +74,8 @@ switch ($method) {
         $orderIds = array_column($orders, 'id');
         $placeholders = implode(',', array_fill(0, count($orderIds), '?'));
         
-        $stmtItems = $pdo->prepare("SELECT order_id, product_name as name, qty, unit FROM order_items WHERE order_id IN ($placeholders)");
+        $priceField = $pricesAvailable ? 'unit_price' : 'NULL AS unit_price';
+        $stmtItems = $pdo->prepare("SELECT id AS line_id, order_id, product_name as name, qty, unit, $priceField FROM order_items WHERE order_id IN ($placeholders) ORDER BY id");
         $stmtItems->execute($orderIds);
         $items = $stmtItems->fetchAll();
 
@@ -38,7 +88,9 @@ switch ($method) {
             $itemsByOrder[$orderId][] = [
                 'name' => $item['name'],
                 'qty' => $item['qty'],
-                'unit' => $item['unit']
+                'unit' => $item['unit'],
+                'line_id' => $item['line_id'],
+                'unit_price' => $item['unit_price']
             ];
         }
 
@@ -51,19 +103,21 @@ switch ($method) {
 
     case 'POST':
         // Guardar nueva orden
-        if (!isset($data['provider']) || !isset($data['user']) || !isset($data['items'])) {
+        if (!isset($data['provider_id'], $data['items'])) {
             jsonResponse(['error' => 'Datos de la orden incompletos'], 400);
         }
 
+        if (!$pricesAvailable) jsonResponse(['error'=>'Falta habilitar el precio histórico de las órdenes en MySQL.'],409);
+        $data = validateOrderCatalog($pdo, $data);
         try {
             $pdo->beginTransaction();
 
             // Insertar orden principal con un ref temporal
             $stmtOrder = $pdo->prepare('INSERT INTO orders (ref, provider_name, user_name) VALUES (?, ?, ?)');
             $stmtOrder->execute([
-                'TEMP',
+                'TMP-' . bin2hex(random_bytes(8)),
                 $data['provider'],
-                $data['user']
+                $user['name']
             ]);
             $orderId = $pdo->lastInsertId();
 
@@ -73,18 +127,19 @@ switch ($method) {
             $stmtUpdateRef->execute([$newRef, $orderId]);
 
             // Insertar items de la orden
-            $stmtItem = $pdo->prepare('INSERT INTO order_items (order_id, product_name, qty, unit) VALUES (?, ?, ?, ?)');
+            $stmtItem = $pdo->prepare('INSERT INTO order_items (order_id, product_name, qty, unit, unit_price) VALUES (?, ?, ?, ?, ?)');
             foreach($data['items'] as $item) {
                 $stmtItem->execute([
                     $orderId,
                     $item['name'],
                     $item['qty'],
-                    $item['unit']
+                    $item['unit'],
+                    $item['unit_price']
                 ]);
             }
 
             $pdo->commit();
-            jsonResponse(['success' => true, 'id' => $orderId, 'ref' => $newRef], 201);
+            jsonResponse(['success' => true, 'id' => $orderId, 'ref' => $newRef, 'items' => $data['items']], 201);
         } catch (\PDOException $e) {
             $pdo->rollBack();
             jsonResponse(['error' => 'Error al guardar la orden: ' . $e->getMessage()], 500);
@@ -93,10 +148,15 @@ switch ($method) {
 
     case 'PUT':
         // Actualizar una orden existente
-        if (!isset($data['id']) || !isset($data['provider']) || !isset($data['items'])) {
+        if (!isset($data['id'], $data['provider_id'], $data['items'])) {
             jsonResponse(['error' => 'Datos incompletos para actualizar'], 400);
         }
         
+        if (!$pricesAvailable) jsonResponse(['error'=>'Falta habilitar el precio histórico de las órdenes en MySQL.'],409);
+        $data = validateOrderCatalog($pdo, $data, true);
+        $existing = $pdo->prepare('SELECT id FROM orders WHERE id = ?');
+        $existing->execute([$data['id']]);
+        if (!$existing->fetch()) jsonResponse(['error' => 'La orden no existe.'], 404);
         try {
             $pdo->beginTransaction();
 
@@ -106,13 +166,14 @@ switch ($method) {
             $stmtDel = $pdo->prepare('DELETE FROM order_items WHERE order_id = ?');
             $stmtDel->execute([$data['id']]);
 
-            $stmtItem = $pdo->prepare('INSERT INTO order_items (order_id, product_name, qty, unit) VALUES (?, ?, ?, ?)');
+            $stmtItem = $pdo->prepare('INSERT INTO order_items (order_id, product_name, qty, unit, unit_price) VALUES (?, ?, ?, ?, ?)');
             foreach($data['items'] as $item) {
                 $stmtItem->execute([
                     $data['id'],
                     $item['name'],
                     $item['qty'],
-                    $item['unit']
+                    $item['unit'],
+                    $item['unit_price']
                 ]);
             }
 

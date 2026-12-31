@@ -1,13 +1,21 @@
 <?php
 require_once 'db_connect.php';
+require_once 'auth.php';
 
 $method = $_SERVER['REQUEST_METHOD'];
+$user = requireAppUser($pdo, $method !== 'GET');
 $data = getJsonInput();
+$statusAvailable = catalogStatusAvailable($pdo, 'providers');
+if ($method === 'PUT' && array_key_exists('is_active', $data ?? [])) {
+    setCatalogStatus($pdo, 'providers', $data);
+}
 
 switch ($method) {
     case 'GET':
         // Obtener todos los proveedores
-        $stmt = $pdo->query('SELECT id, name, phone, email, cif, address, city, contact, family, payment, created_at FROM providers');
+        $status = $statusAvailable ? 'is_active' : 'NULL';
+        $where = $statusAvailable && $user['role'] !== 'admin' ? ' WHERE is_active = 1' : '';
+        $stmt = $pdo->query('SELECT id, name, phone, email, cif, address, city, contact, family, payment, created_at, ' . $status . ' AS is_active FROM providers' . $where);
         jsonResponse($stmt->fetchAll());
         break;
 
