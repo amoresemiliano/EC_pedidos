@@ -13,7 +13,7 @@ button:disabled{cursor:not-allowed;opacity:.5}
 button:focus-visible,a:focus-visible{outline:3px solid #FCA5A5;outline-offset:2px}
 .header{height:74px;background:white;border-bottom:1px solid var(--border);padding:0 max(24px,calc((100vw - 1320px)/2));display:flex;justify-content:space-between;align-items:center;gap:20px}
 .brand{display:flex;align-items:center;gap:14px;min-width:0}
-.logo{height:43px;width:auto;object-fit:contain;max-width:130px}
+.logo{height:51px;width:auto;object-fit:contain;max-width:130px}
 .brand-copy{border-left:1px solid var(--border);padding-left:14px}
 .brand-copy strong{display:block;font-size:17px;letter-spacing:-.025em}
 .brand-copy small{color:var(--muted);font-size:11px}
@@ -30,7 +30,8 @@ button:focus-visible,a:focus-visible{outline:3px solid #FCA5A5;outline-offset:2p
 .page-heading{margin:0 0 22px}
 .page-heading h1{margin:0 0 5px;font-size:26px;font-weight:750;letter-spacing:-.035em}
 .page-heading p{margin:0;color:var(--muted);line-height:1.5}
-.order-layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.08fr);gap:20px;align-items:start}
+#pedidos{max-width:760px;margin-inline:auto}
+.order-layout{display:block}
 .config-section,.order-form,.summary{background:white;border:1px solid var(--border);border-radius:var(--radius);box-shadow:var(--shadow);padding:22px;margin:0 0 18px}
 .card-heading{font-size:16px;letter-spacing:-.015em;margin:0 0 18px}
 label{display:block;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);margin-bottom:6px}
@@ -69,9 +70,7 @@ input.qty-edit{width:86px;flex:none;text-align:center;margin:0}
 .excel-table tr:last-child td{border-bottom:0}
 .excel-table tr:hover td{background:#FAFAFA}
 .excel-table .inactive-row td{background:#F7F8FA;color:#6B7280}
-.excel-table .status-cell{white-space:nowrap}
-.status-cell label{display:inline-flex;align-items:center;gap:7px;letter-spacing:0;text-transform:none;margin:0;font-size:12px}
-.status-cell .active-label{color:var(--whatsapp)}
+
 .check-col{width:40px}
 .text-truncate{max-width:240px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .btn-icon{padding:7px 9px;margin:1px;font-size:12px}
@@ -86,7 +85,7 @@ input.qty-edit{width:86px;flex:none;text-align:center;margin:0}
 .catalog-hint{margin:0 0 10px;font-size:12px}
 .login-container{display:flex;align-items:center;justify-content:center;min-height:100vh;padding:22px}
 .login-box{background:white;padding:36px;border-radius:20px;border:1px solid var(--border);box-shadow:0 14px 38px #0F172A0D;width:100%;max-width:420px;text-align:center}
-.login-box .logo{height:65px;margin-bottom:16px}
+.login-box .logo{height:auto;width:min(240px,90%);max-width:none;margin-bottom:20px}
 .login-box h2{font-size:23px;letter-spacing:-.03em;margin:0 0 8px}
 .login-box>p{color:var(--muted);margin:0 0 24px}
 .login-box label{text-align:left}
@@ -96,6 +95,53 @@ input.qty-edit{width:86px;flex:none;text-align:center;margin:0}
   .user-info{gap:6px}.user-info span{display:none}.btn-logout{padding:8px}
   .tab-nav{padding:0 8px;gap:0;overflow-x:auto}.tab-btn{flex:1;justify-content:center;padding:13px 9px;font-size:12px}
   .container{padding:20px 12px 36px}.page-heading h1{font-size:22px}.page-heading{margin-bottom:16px}
-  .order-layout{grid-template-columns:minmax(0,1fr);gap:0}.config-section,.order-form,.summary{padding:16px;margin-bottom:14px}
+  .order-layout{display:block}.config-section,.order-form,.summary{padding:16px;margin-bottom:14px}
   .form-row>*{min-width:110px}.modal{padding:10px}.modal-content{padding:16px;margin:2vh auto;max-height:92vh}.excel-table th,.excel-table td{padding:10px}
 }
+
+
+/* One-column purchase flow at every viewport, with touch-sized controls. */
+.product-input{flex:2;min-width:0}
+.quantity-input{flex:0 0 105px;min-width:84px}
+.product-count{margin:0;font-size:12px;color:var(--muted);min-height:1em}
+.search-field,.select-clear{position:relative;min-width:0}
+.search-field input[type=search]{padding-right:38px;margin-bottom:0}
+.search-field input::-webkit-search-cancel-button{display:none}
+.select-clear .ts-control{padding-right:38px}
+.select-clear .ts-wrapper.single .ts-control:after{right:30px}
+.select-clear .ts-wrapper .clear-button{display:none}
+.clear-field{position:absolute;right:4px;top:4px;width:34px;height:34px;display:grid;place-items:center;border:0;border-radius:7px;background:transparent;font-size:22px;color:var(--muted);z-index:2;line-height:1}
+.clear-field:hover{background:#F1F3F5}
+.search-field input:placeholder-shown + .clear-field{visibility:hidden}
+.order-total{margin-top:14px;background:#F0F8F3;padding:14px;border-radius:10px;color:#004D35}
+.order-total[hidden]{display:none}
+.order-total>div{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:16px}
+.order-total>small{display:block;margin-top:5px;color:var(--muted)}
+.order-item .line-price{font-weight:650;color:#00563b}
+.catalog-search{margin:18px 0 10px}
+.catalog-table{max-height:400px}
+.icon-active{color:#006847}
+.icon-inactive,.icon-pending{color:#6B7280}
+.icon-active i,.icon-inactive i,.icon-pending i{font-size:15px}
+.inactive-tag{font-size:10px;color:#6B7280;display:block}
+.mobile-meta{display:none}
+.actions-cell{white-space:nowrap}
+@media(max-width:760px){
+    .header .logo{height:42px;max-width:95px}
+    .order-actions{grid-template-columns:1fr;gap:9px}
+    .order-actions button{min-height:48px}
+    .product-input{min-width:0;flex:1 1 0}
+    .quantity-input{flex:0 0 86px;min-width:70px}
+    .order-item{gap:7px}.order-item .qty-edit{width:65px}.order-item .btn-remove{padding:10px}
+    input:not([type=checkbox]),select,textarea,.ts-control{min-height:44px;font-size:16px}
+    .catalog-table{max-height:50vh}
+    .catalog-table .catalog-extra{display:none}
+    .catalog-table .check-col{width:28px;padding-left:7px;padding-right:7px}
+    .catalog-table td,.catalog-table th{padding:9px 7px}
+    .mobile-meta{display:block;font-size:11px;font-weight:400;color:var(--muted);overflow-wrap:anywhere;margin-top:3px}
+    .catalog-table td:last-child{white-space:normal!important;min-width:88px;width:90px}
+    .catalog-table .btn-icon{width:32px;height:36px;padding:5px;margin:1px}
+    .modal-content{max-height:90dvh}
+    .search-field .clear-field,.select-clear .clear-field{height:36px}
+}
+@media(max-width:350px){.tab-btn{padding-inline:6px;gap:5px}.modal-content{padding:12px}.config-section,.order-form,.summary{padding:13px}.quantity-input{flex-basis:76px}}

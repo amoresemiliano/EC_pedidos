@@ -1,37 +1,82 @@
-const {test} = require('node:test');
-const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const vm = require('node:vm');
-const context = vm.createContext({});
-vm.runInContext(fs.readFileSync('order-pdf.js','utf8') + '\nthis.pdf = orderPdf;', context);
-test('PDF contains valid cross-reference offsets and multiple A4 pages', () => {
-    const result = context.pdf.build({ref:'ORD-0012',provider:'Lácteos & Piñón',date:'2026-12-31',items:Array.from({length:90},(_, i)=>({name:'Queso añejo '+(i+1),qty:2.25,unit:'kg'}))});
+const {test}=require('node:test');
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const vm=require('node:vm');
+const brandSrc=fs.readFileSync('brand.js','utf8');
+const pdfSrc=fs.readFileSync('order-pdf.js','utf8');
+const appSrc=fs.readFileSync('app.js','utf8').split('// INICIALIZACIÓN')[0];
+const runtime=(extra={})=>{
+    const sandbox=vm.createContext({atob,TextDecoder,TextEncoder,...extra});
+    vm.runInContext(brandSrc+'\n'+pdfSrc+'\n'+appSrc+'\nthis.testApi={orderPdf,orderPricing,eligible,active,providerIds,matchesSearch,ui,csv,orderManager,api,setData:(c,o=[])=>{cache=c;currentOrder=o;},setUser:u=>{sessionUser=u;}};',sandbox);
+    return sandbox.testApi;
+};
+test('PDF includes logo, valid cross-reference offsets and multiple A4 pages',()=>{
+    const {orderPdf}=runtime();
+    const result=orderPdf.build({ref:'ORD-0012',provider:'Lácteos & Piñón',date:'2026-12-31',items:Array.from({length:90},(_,i)=>({name:'Queso añejo '+(i+1),qty:2.25,unit:'kg',unit_price:'3.20'}))});
     assert.ok(result.startsWith('%PDF-1.4'));
-    const position = Number(result.match(/startxref\n(\d+)/)[1]);
+    const position=Number(result.match(/startxref\n(\d+)/)[1]);
     assert.equal(result.slice(position,position+4),'xref');
-    const offsets = result.slice(position).split('\n').filter(line=>/^\d{10} 00000 n /.test(line));
-    offsets.forEach((line,i)=>assert.ok(result.slice(Number(line.slice(0,10))).startsWith((i+1)+' 0 obj')));
+    result.slice(position).split('\n').filter(line=>/^\d{10} 00000 n /.test(line)).forEach((line,i)=>assert.ok(result.slice(Number(line.slice(0,10))).startsWith((i+1)+' 0 obj')));
     assert.ok((result.match(/\/Type \/Page /g)||[]).length>1);
+    assert.ok(result.includes('/Subtype /Image'));
     assert.ok(result.includes('4ce16374656f732026205069f1f36e'));
 });
-
-test('catalog eligibility excludes inactive records and unrelated providers; order draft uses active catalog', () => {
-    const input = {value:'1'};
-    const alerts = [];
-    const sandbox = vm.createContext({document:{getElementById:id=>id==='provider-select'?input:{value:''}},alert:m=>alerts.push(m)});
-    vm.runInContext(fs.readFileSync('app.js','utf8').split('// INICIALIZACIÓN')[0] + '\nthis.testApi={eligible,active,orderManager,setData:(c,o)=>{cache=c;currentOrder=o;}};', sandbox);
-    const {eligible,active,orderManager,setData}=sandbox.testApi;
-    const a={id:1,name:'Proveedor A',phone:'34600000000',is_active:1};
-    const p={id:11,name:'Tomate',unit:'kg',provider_ids_array:['1'],is_active:1};
-    const q={id:12,name:'Queso',unit:'kg',provider_ids_array:['2'],is_active:1};
-    const r={id:13,name:'Viejo',unit:'kg',provider_ids_array:['1'],is_active:0};
-    assert.equal(eligible(p,1),true);assert.equal(eligible(q,1),false);assert.equal(eligible(r,1),false);
-    assert.equal(active({is_active:'0'}),false);assert.equal(active({is_active:null}),true);
-    setData({providers:[a],products:[p,q,r]},[{...p,qty:2.25}]);
-    assert.equal(orderManager.draft().items[0].name,'Tomate');
-    setData({providers:[a],products:[p,q,r]},[{...r,qty:2.25}]);
-    assert.equal(orderManager.draft(),null);
-    setData({providers:[{...a,is_active:0}],products:[p,q,r]},[{...p,qty:2.25}]);
-    assert.equal(orderManager.draft(),null);
-    assert.equal(alerts.length,2);
+test('price snapshots: exact cent arithmetic, missing prices, no invented zero',()=>{
+    const {orderPricing:p}=runtime();
+    assert.equal(p.catalogPrice('0.00'),null);
+    assert.equal(p.catalogPrice('2.99'),'2.99');
+    assert.equal(p.subtotal({qty:'2.25',unit_price:'3.20'}),720n);
+    assert.equal(p.subtotal({qty:'0.50',unit_price:'0.01'}),1n);
+    assert.equal(p.total([{qty:3,unit_price:'1.05'},{qty:2,unit_price:null}]).cents,315n);
+    assert.equal(p.total([{qty:2,unit_price:null}]).missing,1);
+    assert.equal(p.total([{qty:2,unit_price:null}]).known,0);
+});
+test('accent, case and ñ insensitive search; provider IDs stay strictly matched',()=>{
+    const {eligible,matchesSearch,active,providerIds}=runtime();
+    assert.equal(matchesSearch('Maíz Maya','maiz maya'),true);
+    assert.equal(matchesSearch('Piñón y limón','PINON LIMON'),true);
+    assert.equal(matchesSearch('Maíz Maya','maiz otro'),false);
+    assert.equal(eligible({provider_ids_array:['7'],is_active:null},7),true);
+    assert.equal(eligible({provider_ids_array:['17'],is_active:1},7),false);
+    assert.equal(eligible({provider_ids_array:['7'],is_active:0},7),false);
+    assert.equal(active({is_active:'0'}),false);
+    assert.equal(providerIds({provider_ids:'6, 7',provider_ids_array:[]}).join(','),'6,7');
+});
+test('catalog selector explicitly enables after initial disabled state and filters on each change',()=>{
+    const fields={};
+    const document={getElementById:id=>fields[id]||=( {value:'',disabled:false,style:{},textContent:''} )};
+    class MockTomSelect{
+        constructor(el,options){this.el=el;this.settings=options;this.options=[];this.control_input={};this.isDisabled=el.disabled;}
+        getValue(){return this.el.value;}
+        setValue(v,silent){this.el.value=String(v);if(!silent)this.settings.onChange?.(v);}
+        clear(silent){this.setValue('',silent);}
+        clearOptions(){this.options=[];}
+        addOptions(opts){this.options.push(...opts);}
+        enable(){this.isDisabled=false;this.el.disabled=false;}
+        disable(){this.isDisabled=true;this.el.disabled=true;}
+        refreshOptions(){}
+    }
+    const {ui,setData,orderManager}=runtime({document,TomSelect:MockTomSelect,alert:()=>{}});
+    const providers=[{id:7,name:'Maíz Maya',is_active:null},{id:8,name:'Otro',is_active:1}];
+    const products=[{id:1,name:'Totopos',unit:'ud',price:'3.25',provider_ids_array:['7'],is_active:null},{id:2,name:'Limón',unit:'kg',provider_ids_array:['8'],is_active:1},{id:3,name:'Viejo',provider_ids_array:['7'],is_active:0}];
+    setData({providers,products,lists:{}});
+    ui.loadProductsSelect('');
+    assert.equal(ui._tomProduct.isDisabled,true);
+    ui.loadProviders();ui._tomProvider.setValue('7');
+    assert.equal(ui._tomProduct.isDisabled,false);
+    assert.equal(ui._tomProduct.options.map(x=>x.text).join(','),'Totopos');
+    ui._tomProvider.setValue('8');
+    assert.equal(ui._tomProduct.options.map(x=>x.text).join(','),'Limón');
+    ui._tomProvider.setValue('7');setData({providers,products,lists:{}},[{...products[0],qty:2}]);
+    assert.equal(orderManager.draft().items[0].unit_price,'3.25');
+});
+test('CSV uses UTF-8 BOM and CRLF, preserves ñ, accents and escaped quotes, reads Windows-1252',()=>{
+    const {csv}=runtime();
+    const encoded=csv.encode([{name:'Maíz, piñón "especial"',family:'Cárnicos'}]);
+    assert.equal(encoded.charCodeAt(0),0xfeff);
+    assert.ok(encoded.includes('\r\n'));
+    const rows=csv.parseCSV(encoded);
+    assert.equal(rows[1][0],'Maíz, piñón "especial"');
+    assert.equal(rows[1][1],'Cárnicos');
+    assert.equal(csv.decode(Uint8Array.from([0x4d,0x61,0xed,0x7a]).buffer),'Maíz');
 });

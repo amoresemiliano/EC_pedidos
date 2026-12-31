@@ -20,7 +20,8 @@ if (($data['action'] ?? '') === 'logout') {
 if (!isset($data['username'], $data['password'])) {
     jsonResponse(['success' => false, 'message' => 'Faltan credenciales'], 400);
 }
-$stmt = $pdo->prepare('SELECT id, username, password, name, role FROM users WHERE username = ?');
+$active = catalogStatusAvailable($pdo, 'users') ? ' AND is_active = 1' : '';
+$stmt = $pdo->prepare('SELECT id, username, password, name, role FROM users WHERE username = ?' . $active);
 $stmt->execute([$data['username']]);
 $user = $stmt->fetch();
 if (!$user || !password_verify($data['password'], $user['password'])) {

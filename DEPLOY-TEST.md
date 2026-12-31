@@ -1,46 +1,66 @@
-# Revision: catalog status, PDFs and HORECA design
+# Taquería Maravillas · EC Pedidos (revision 3)
 
-## Deploy to the password-protected test folder only
-Copy these runtime files together, keeping their paths:
-- index.html, style.css, app.js, order-pdf.js
-- backend/auth.php, backend/login.php, backend/products.php, backend/providers.php,
-  backend/orders.php, backend/lists.php, backend/users.php
+## Phase 1 — UI and read-only verification
+Upload ONLY the changed runtime files to the existing password-protected
+`sistemas/comprasWS-test/` folder. This revision (after aa7a1c7) changes:
+- index.html, style.css, app.js, brand.js, order-pdf.js
+- backend/auth.php, backend/login.php, backend/lists.php, backend/orders.php, backend/users.php
 
-Keep the working server-side backend/db_connect.php (including the test write
-guard and rotated DB password), .htaccess, logo.png and all other existing assets.
-Do not upload the GitHub database connection file, SQL files, tests or this guide
-into a publicly served folder. HTTPS and PHP 7.3+ required for session cookies.
-Log in again after uploading. Sessions are scoped to each installation.
+Keep the existing working `backend/db_connect.php` in the server, including its
+rotated password and temporary test-only write guard. Keep the test .htaccess.
+The providers.php and products.php files from aa7a1c7 are still required.
+Never upload SQL, tests, or deployment notes into the public web folder.
 
-## First check (read-only)
-Using an existing provider with assigned products, confirm the products list is
-restricted, select a product, add a quantity, download the draft PDF and download
-the PDF of an existing historic order. No order or catalog write is required.
-The status columns show Pending until the DB has the two columns.
+Acceptance (no DB writes):
+1. Log in using the same system account, full logo in login; shortened logo and
+   "Compras" inside. Provider, products and summary stacked at every width.
+2. Select Maíz Maya; the product dropdown should enable and show the catalog
+   relations (26 products in the supplied export, before any data changes).
+   Type "maiz maya", "pinon", "limon" without accents; clear with the X.
+3. Add a product, download the draft PDF and verify prices, amounts and totals.
+   A zero/missing catalog price is marked pending, never silently estimated.
+4. Download an old order: prices that were not stored are marked unknown.
+5. In Configuration: products/providers search without accents; activation
+   buttons in Actions, users/lists also have activation. They report pending
+   MySQL setup until their columns are enabled.
+6. Export CSV: UTF-8 BOM + semicolon + CRLF for Excel. Verify accented names.
 
-## Enable catalog changes only in an isolated DB
-Back up and clone the database to another MySQL database in the same hosting
-account. Verify the selected database with SELECT DATABASE(); inspect
-SHOW COLUMNS FROM products LIKE 'is_active'; and the equivalent for providers.
-If absent, run migrations/001_catalog_active.sql once in the test database;
-if already present for one table, run only the missing statement.
-Configure the test-only database connection with the test DB credentials;
-verify it is not the production DB before removing the temporary write guard from
-the TEST copy. Keep the cPanel directory password. No migration automatically runs
-on GET. Never deactivate or create records against production for tests.
+## Phase 2 — persistent states and actual order write tests
+Requires a backup and a separate MySQL test DB on the same Bluehost account.
+Do not remove the write guard while pointing at production. Copy the schema/data
+using cPanel and phpMyAdmin, configure only the test db_connect.php connection,
+and verify `SELECT DATABASE();` points to the clone.
+Check for all five columns in that cloned database before running migrations:
 
-## Acceptance
-- Admin can deactivate/reactivate a product and a provider, reload, and see the
-  persistent state. Inactive rows remain visible in admin; checkout hides them.
-- Changing provider clears incompatible drafts after confirmation. Reusing an
-  old order with unavailable products is blocked; its historic PDF still works.
-- A user without admin role cannot change catalog status, users or lists.
-- A draft PDF does not write to DB. Save and download PDF creates one historic
-  order with its reference. WhatsApp opens only after a successful order save;
-  do not actually send messages during tests.
-- Refresh, log out, log in; production and test retain separate sessions.
-- No real changes or merge to main until the user approves.
+SELECT TABLE_NAME, COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS
+WHERE TABLE_SCHEMA = DATABASE()
+AND ((TABLE_NAME IN ('products','providers','users','list_options') AND COLUMN_NAME='is_active')
+OR (TABLE_NAME='order_items' AND COLUMN_NAME='unit_price'));
+
+Run statements in migrations/001_catalog_active.sql and
+migrations/002_users_lists_order_prices.sql ONLY for missing columns. Existing
+status defaults to active and historical unit_price remains NULL.
+Only after confirming the database is isolated, remove the test-only write
+guard from the TEST copy of db_connect.php. Keep folder password protection.
+Do not change production or merge main until the end-to-end tests are approved.
+
+**Test persistent actions:** deactivate/reactivate a test product/provider;
+reload; verify hidden only from new orders. Deactivate a test regular user;
+they cannot access the API after deactivation; reactivate. Disable list values,
+verify they disappear from available choices but remain visible in admin.
+Confirm no self-disable of the logged-in administrator.
+Set a test catalog price (EUR), save a test order, download its official PDF,
+then change catalog price; historical PDF must retain the saved unit price.
+Verify exact cents, known subtotals, and unknown prices separately. No real
+WhatsApp message should be sent during test.
+
+## Business contacts
+brand.js contains the supplied logo and three explicit contact fields:
+phone, email, website. These are printed in the PDF if non-empty. Populate
+only with confirmed business contact details. Do not use guessed values.
 
 ## Local verification
-Run from the repo root: node --test tests/catalog-pdf.test.cjs
-PHP/MySQL end-to-end verification requires the actual protected hosting test environment.
+`node --test tests/catalog-pdf.test.cjs` checks selection lifecycle with
+a TomSelect mock, accent-insensitive search, eligibility, pricing, PDF structure
+and CSV Unicode round-trip. PHP/MySQL and real TomSelect/mobile acceptance
+must be verified on the isolated hosting test deployment.

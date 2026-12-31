@@ -4,11 +4,17 @@ require_once 'auth.php';
 
 $method = $_SERVER['REQUEST_METHOD'];
 $user = requireAppUser($pdo, true);
+$statusAvailable = catalogStatusAvailable($pdo, 'users');
+if ($method === 'PUT') {
+    $data = getJsonInput();
+    if (array_key_exists('is_active', $data ?? [])) setCatalogStatus($pdo, 'users', $data);
+}
 
 switch ($method) {
     case 'GET':
         // Listar usuarios
-        $stmt = $pdo->query('SELECT id, username, name, role, created_at FROM users');
+        $status = $statusAvailable ? 'is_active' : 'NULL';
+        $stmt = $pdo->query('SELECT id, username, name, role, created_at, ' . $status . ' AS is_active FROM users');
         jsonResponse($stmt->fetchAll());
         break;
 
@@ -42,6 +48,9 @@ switch ($method) {
             jsonResponse(['error' => 'Falta el ID del usuario'], 400);
         }
 
+        if ((int)$data['id'] === (int)$user['id'] && ($data['role'] ?? '') !== 'admin') {
+            jsonResponse(['error' => 'No puedes quitarte el rol de administrador.'], 409);
+        }
         // Si se envía nueva contraseña, se actualiza, si no, se mantiene
         if (isset($data['password']) && !empty($data['password'])) {
             $hashedPassword = password_hash($data['password'], PASSWORD_DEFAULT);
@@ -72,6 +81,7 @@ switch ($method) {
             jsonResponse(['error' => 'Falta el ID del usuario'], 400);
         }
         
+        if ((int)$data['id'] === (int)$user['id']) jsonResponse(['error' => 'No puedes eliminar tu propia cuenta.'], 409);
         $stmt = $pdo->prepare('DELETE FROM users WHERE id=?');
         $stmt->execute([$data['id']]);
         jsonResponse(['success' => true]);

@@ -3,18 +3,18 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Pedidos El Criollo</title>
+    <title>Compras · Taquería Maravillas</title>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <link href="https://cdn.jsdelivr.net/npm/tom-select@2.2.2/dist/css/tom-select.default.min.css" rel="stylesheet">
-    <link rel="stylesheet" href="style.css?v=6">
+    <link rel="stylesheet" href="style.css?v=7">
 </head>
 <body>
     <!-- Login Screen -->
     <div id="login-screen" class="login-container">
         <div class="login-box">
-            <img src="logo.png" alt="El Criollo" class="logo">
-            <h2>Gestión de compras</h2>
-            <p>Accede con tu cuenta de El Criollo.</p>
+            <img id="login-logo" alt="Taquería Maravillas by El Criollo" class="logo">
+            <h2>Gestión de Compras</h2>
+            <p>Accede con tu cuenta de Taquería Maravillas.</p>
             <label for="login-user">Usuario</label>
             <input type="text" id="login-user" placeholder="Usuario" autocomplete="username">
             <label for="login-pass">Contraseña</label>
@@ -27,7 +27,7 @@
     <!-- Main App (Hidden by default) -->
     <div id="app-container" style="display: none;">
     <header class="header">
-        <div class="brand"><img src="logo.png" alt="El Criollo" class="logo"><div class="brand-copy"><strong>Compras</strong><small>HORECA Modular</small></div></div>
+        <div class="brand"><img id="header-logo" alt="Taquería Maravillas" class="logo"><div class="brand-copy"><strong>Compras</strong></div></div>
         <div class="user-info">
             <span id="current-user-display"></span>
             <button class="btn-logout" onclick="auth.logout()"><i class="fas fa-sign-out-alt" aria-hidden="true"></i> Salir</button>
@@ -47,9 +47,8 @@
             <div class="config-section">
                 <h2 class="card-heading">Proveedor</h2>
                 <label for="provider-select">Proveedor activo</label>
-                <select id="provider-select" onchange="ui.handleProviderChange()">
-                    <option value="">Selecciona un proveedor</option>
-                </select>
+                <div class="select-clear"><select id="provider-select"><option value="">Selecciona un proveedor</option></select>
+                    <button type="button" class="clear-field" aria-label="Limpiar proveedor" title="Limpiar proveedor" onclick="ui.clearTom('providers')">×</button></div>
                 <div id="new-provider-fields" style="display:none; margin-top: 10px;">
                     <input type="text" id="provider-name" placeholder="Nombre (Ej: Frutas Pepe)">
                     <input type="tel" id="provider-phone" placeholder="WhatsApp (Ej: 34600000000)">
@@ -60,18 +59,23 @@
             <div class="order-form">
                 <h2 class="card-heading">Añadir productos</h2>
                 <div class="form-row">
-                    <div style="flex: 2; min-width: 200px;">
+                    <div class="product-input">
                         <label for="product-select">Producto</label>
-                        <select id="product-select"></select>
+                        <div class="select-clear"><select id="product-select"></select><button type="button" class="clear-field" aria-label="Limpiar producto" title="Limpiar producto" onclick="ui.clearTom('products')">×</button></div>
                     </div>
-                    <div style="flex:0 0 105px;min-width:90px"><label for="quantity">Cantidad</label><input type="number" id="quantity" placeholder="0" min="0.01" step="0.01"></div>
+                    <div class="quantity-input"><label for="quantity">Cantidad</label><input type="number" id="quantity" placeholder="0" min="0.01" step="0.01"></div>
                 </div>
-                <button onclick="orderManager.addItem()" class="btn-secondary" style="margin-top:10px;"><i class="fas fa-plus" aria-hidden="true"></i> Añadir al pedido</button>
+                <p id="product-count" class="product-count" aria-live="polite"></p>
+                <button id="add-product-btn" onclick="orderManager.addItem()" class="btn-secondary" style="margin-top:10px;"><i class="fas fa-plus" aria-hidden="true"></i> Añadir al pedido</button>
             </div>
 
             </div><div class="summary">
                 <h2 class="card-heading">Resumen de la orden</h2>
                 <ul id="order-list"></ul>
+                <div id="order-total" class="order-total" hidden>
+                    <div><strong id="order-total-label">Total estimado</strong><strong id="order-total-value"></strong></div>
+                    <small id="order-total-note"></small>
+                </div>
                 <div class="order-actions">
                 <button id="send-whatsapp" onclick="orderManager.sendOrder()" class="btn-whatsapp">
                     <i class="fab fa-whatsapp" aria-hidden="true"></i> Guardar y abrir WhatsApp
@@ -93,8 +97,8 @@
             <div class="page-heading"><h1>Historial de pedidos</h1><p>Consulta, reutiliza o descarga tus órdenes.</p></div>
             <div class="config-section" style="margin-bottom: 15px;">
                 <div class="form-row" style="align-items: center;">
-                    <input type="text" id="filter-ref" placeholder="Buscar Ref..." onkeyup="ui.filterHistory()">
-                    <input type="text" id="filter-provider" placeholder="Proveedor..." onkeyup="ui.filterHistory()">
+                    <div class="search-field"><input type="search" id="filter-ref" aria-label="Buscar referencia" placeholder="Buscar Ref..." oninput="ui.filterHistory()"><button type="button" class="clear-field" aria-label="Limpiar referencia" onclick="ui.clearSearch('filter-ref',()=>ui.filterHistory())">×</button></div>
+                    <div class="search-field"><input type="search" id="filter-provider" aria-label="Buscar proveedor" placeholder="Proveedor..." oninput="ui.filterHistory()"><button type="button" class="clear-field" aria-label="Limpiar búsqueda de proveedor" onclick="ui.clearSearch('filter-provider',()=>ui.filterHistory())">×</button></div>
                     <div style="display: flex; gap: 5px; flex: 2; min-width: 250px;">
                         <input type="date" id="filter-date-start" onchange="ui.filterHistory()" style="margin-bottom:0;" title="Desde">
                         <input type="date" id="filter-date-end" onchange="ui.filterHistory()" style="margin-bottom:0;" title="Hasta">
@@ -175,7 +179,7 @@
         <div class="modal-content catalog-modal">
             <span class="close" onclick="ui.closeModal('modal-proveedores')">&times;</span>
             <h3>Gestionar Proveedores</h3>
-            <p class="catalog-hint">Desmarca Activo para ocultar el proveedor de los nuevos pedidos sin borrarlo.</p>
+            <p class="catalog-hint">Usa el interruptor de Acciones para activar o desactivar sin borrar.</p>
             <input type="hidden" id="admin-prov-id">
             
             <div class="form-row" style="margin-top: 15px;">
@@ -200,16 +204,15 @@
             <button class="btn-secondary" style="margin-top:10px" onclick="ui.saveAdminProvider()">Guardar</button>
             <button class="btn-secondary" style="margin-top:10px; background:#555;" onclick="ui.clearForm('prov')">Limpiar Formulario</button>
             
-            <div class="table-responsive" style="margin-top: 20px; max-height:300px;">
-                <table class="excel-table">
+            <div class="search-field catalog-search"><input type="search" id="admin-prov-search" placeholder="Buscar proveedores..." aria-label="Buscar proveedores" oninput="ui.drawAdminProviders()"><button type="button" class="clear-field" aria-label="Limpiar búsqueda" onclick="ui.clearSearch('admin-prov-search',()=>ui.drawAdminProviders())">×</button></div>
+            <div class="table-responsive catalog-table"><table class="excel-table">
                     <thead>
                         <tr>
                             <th class="check-col"><input type="checkbox" onclick="ui.toggleSelectAll(this, 'prov-check')"></th>
-                            <th>Activo</th>
                             <th>Nombre</th>
-                            <th>Teléfono</th>
-                            <th>Ciudad</th>
-                            <th>Familia</th>
+                            <th class="catalog-extra">Teléfono</th>
+                            <th class="catalog-extra">Ciudad</th>
+                            <th class="catalog-extra">Familia</th>
                             <th>Acciones</th>
                         </tr>
                     </thead>
@@ -252,7 +255,7 @@
         <div class="modal-content catalog-modal">
             <span class="close" onclick="ui.closeModal('modal-productos')">&times;</span>
             <h3>Gestionar Productos</h3>
-            <p class="catalog-hint">Desmarca Activo para ocultar el producto de los nuevos pedidos sin borrarlo.</p>
+            <p class="catalog-hint">Usa el interruptor de Acciones para activar o desactivar sin borrar.</p>
             <input type="hidden" id="admin-prod-id">
             <div class="form-row" style="margin-top: 15px;">
                 <input type="text" id="admin-prod-name" placeholder="Nombre del Producto">
@@ -265,12 +268,12 @@
             </div>
             <div class="form-row">
                 <select id="admin-prod-unit"><option value="">Ud. Medida</option></select>
-                <input type="number" id="admin-prod-price" placeholder="Precio (Opcional)" step="0.01">
+                <input type="number" id="admin-prod-price" placeholder="Precio (€), opcional" min="0" step="0.01">
                 <button class="btn-secondary" onclick="ui.saveAdminProduct()">Guardar</button>
             </div>
-            <div class="table-responsive" style="margin-top: 20px; max-height:300px;">
-                <table class="excel-table">
-                    <thead><tr><th class="check-col"><input type="checkbox" onclick="ui.toggleSelectAll(this, 'prod-check')"></th><th>Activo</th><th>Producto</th><th>Proveedor</th><th>Familia</th><th>Ud</th><th>Precio</th><th>Acciones</th></tr></thead>
+            <div class="search-field catalog-search"><input type="search" id="admin-prod-search" placeholder="Buscar productos..." aria-label="Buscar productos" oninput="ui.drawAdminProducts()"><button type="button" class="clear-field" aria-label="Limpiar búsqueda" onclick="ui.clearSearch('admin-prod-search',()=>ui.drawAdminProducts())">×</button></div>
+            <div class="table-responsive catalog-table"><table class="excel-table">
+                    <thead><tr><th class="check-col"><input type="checkbox" onclick="ui.toggleSelectAll(this, 'prod-check')"></th><th>Producto</th><th class="catalog-extra">Proveedor</th><th class="catalog-extra">Familia</th><th class="catalog-extra">Ud</th><th class="catalog-extra">Precio</th><th>Acciones</th></tr></thead>
                     <tbody id="admin-prod-list"></tbody>
                 </table>
             </div>
@@ -285,7 +288,7 @@
             <h3>Listas Desplegables</h3>
             <p style="font-size: 0.8rem; margin-bottom: 10px; color:#666;">Selecciona la lista que deseas administrar:</p>
             
-            <select id="admin-list-type" onchange="ui.renderAdminPayments()" style="margin-bottom: 15px;">
+            <select id="admin-list-type" onchange="document.getElementById('admin-pay-id').value='';document.getElementById('admin-pay-name').value='';ui.renderAdminPayments()" style="margin-bottom: 15px;">
                 <option value="payment_methods">Formas de Pago</option>
                 <option value="families">Familias de Productos</option>
                 <option value="categories">Categorías</option>
@@ -310,7 +313,8 @@
     </div> <!-- End Main App Container -->
 
     <script src="https://cdn.jsdelivr.net/npm/tom-select@2.2.2/dist/js/tom-select.complete.min.js"></script>
-    <script src="order-pdf.js?v=1"></script>
-    <script src="app.js?v=6"></script>
+    <script src="brand.js?v=1"></script>
+    <script src="order-pdf.js?v=2"></script>
+    <script src="app.js?v=7"></script>
 </body>
 </html>
