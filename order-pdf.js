@@ -59,6 +59,7 @@ const orderPdf = (() => {
     function build(order) {
         const W=595.28, H=841.89;
         const pages=[];
+        const footerTop=108, bodyFloor=footerTop+17, totalFloor=footerTop+53;
         let ops,y;
         const ink='0.06 0.09 0.16', muted='0.40 0.44 0.49', green='0.015 0.25 0.18';
         const text=(x,y,size,value,bold=false,color=ink) =>
@@ -75,11 +76,7 @@ const orderPdf = (() => {
             ops=[];
             ops.push(`q ${logoW} 0 0 ${logoH.toFixed(2)} 40 ${(812-logoH).toFixed(2)} cm /Logo Do Q`);
             text(275,804,11,brand.name,true,green);
-            let contactY=788;
-            for(const contact of [brand.phone && 'Tel: '+brand.phone, brand.email, brand.website].filter(Boolean)) {
-                for(const row of wrap(contact,280,10)) {text(275,contactY,10,row,false,muted);contactY-=13;}
-            }
-            const headerBottom=Math.min(812-logoH,contactY)-14;
+            const headerBottom=812-logoH-14;
             rule(headerBottom);
             text(40,headerBottom-32,23,'Orden de compra',true);
             text(40,headerBottom-53,10,'Referencia: '+reference);
@@ -104,9 +101,9 @@ const orderPdf = (() => {
             const names=wrap(item.name,212,10), units=wrap(item.unit,53,9);
             const rows=Math.max(names.length,units.length);
             // Keep a whole ordinary item together when a new page is needed.
-            if(y-rows*14<(index===items.length-1?134:88) && rows<20){finish();start();}
+            if(y-rows*14<(index===items.length-1?totalFloor+10:bodyFloor+10) && rows<20){finish();start();}
             for(let i=0;i<rows;i++){
-                if(y<77){finish();start();}
+                if(y<bodyFloor){finish();start();}
                 text(50,y,10,names[i]||'');
                 if(i===0){
                     right(316,y,9,String(item.qty),false,52);
@@ -118,7 +115,7 @@ const orderPdf = (() => {
             rule(y+4);y-=10;
         }
         const totals=orderPricing.total(items);
-        if(y<124){finish();start();}
+        if(y<totalFloor){finish();start();}
         const totalText=totals.known ? orderPricing.format(totals.cents) : 'No disponible';
         rect(40,y-25,515,34,'0.93 0.97 0.95');
         text(50,y-12,11,totals.missing ? (totals.known?'Subtotal conocido':'Total estimado') : 'Total estimado',true,green);
@@ -127,22 +124,38 @@ const orderPdf = (() => {
         if(totals.missing) text(40,y,9,`${totals.missing} línea(s) sin precio registrado; no incluidas en el total.`,false,muted);
         else text(40,y,9,'Importes orientativos según los precios registrados en la orden.',false,muted);
         finish();
-        const bytes=Array.from(atob(brand.logoImage), ch=>ch.charCodeAt(0).toString(16).padStart(2,'0')).join('')+'>';
+        const imageObject=(data,w,h)=>{
+            const bytes=Array.from(atob(data),ch=>ch.charCodeAt(0).toString(16).padStart(2,'0')).join('')+'>';
+            return `<< /Type /XObject /Subtype /Image /Width ${w} /Height ${h} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter [/ASCIIHexDecode /DCTDecode] /Length ${bytes.length} >>\nstream\n${bytes}\nendstream`;
+        };
         const objects=[
             '<< /Type /Catalog /Pages 2 0 R >>','',
             '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>',
             '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>',
-            `<< /Type /XObject /Subtype /Image /Width ${brand.logoWidth} /Height ${brand.logoHeight} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter [/ASCIIHexDecode /DCTDecode] /Length ${bytes.length} >>\nstream\n${bytes}\nendstream`
+            imageObject(brand.logoImage,brand.logoWidth,brand.logoHeight),
+            imageObject(brand.footerIcons,brand.footerIconsWidth,brand.footerIconsHeight)
         ];
         const kids=[];
         pages.forEach((commands,i)=>{
-            ops=commands;rule(52);
-            text(40,34,9,brand.name+' · Orden de compra',false,muted);
-            right(555,34,9,`Página ${i+1} de ${pages.length}`,false,110);
+            ops=commands;
+            // Footer repeated on every page. Reserve vertical room above it before pagination.
+            rect(40,footerTop-2,515,2,'0.96 0.73 0.17');
+            text(40,90,10,brand.tagline,true,green);
+            const iconsH=13, iconsW=iconsH*brand.footerIconsWidth/brand.footerIconsHeight;
+            const iconsX=Math.min(555-iconsW,40+width(brand.tagline,10)+7);
+            ops.push(`q ${iconsW.toFixed(2)} 0 0 ${iconsH} ${iconsX.toFixed(2)} 86 cm /FooterIcons Do Q`);
+            text(40,72,9,brand.address,false,ink);
+            text(338,72,9,brand.hours,false,ink);
+            text(40,56,9,'Tel. '+brand.phone,false,green);
+            text(166,56,9,brand.email,false,green);
+            text(402,56,9,brand.website,false,green);
+            rule(42);
+            text(40,27,8,brand.name+' · Orden de compra',false,muted);
+            right(555,27,8,`Página ${i+1} de ${pages.length}`,false,110);
             const pageId=objects.length+1;
             kids.push(pageId+' 0 R');
             const stream=commands.join('\n')+'\n';
-            objects.push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${W} ${H}] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> /XObject << /Logo 5 0 R >> >> /Contents ${pageId+1} 0 R >>`);
+            objects.push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${W} ${H}] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> /XObject << /Logo 5 0 R /FooterIcons 6 0 R >> >> /Contents ${pageId+1} 0 R >>`);
             objects.push(`<< /Length ${stream.length} >>\nstream\n${stream}endstream`);
         });
         objects[1]=`<< /Type /Pages /Count ${pages.length} /Kids [${kids.join(' ')}] >>`;

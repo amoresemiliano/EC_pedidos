@@ -21,6 +21,16 @@ test('PDF includes logo, valid cross-reference offsets and multiple A4 pages',()
     assert.ok(result.includes('/Subtype /Image'));
     assert.ok(result.includes('4ce16374656f732026205069f1f36e'));
 });
+test('PDF repeats business details and brand icons on every page',()=>{
+    const {orderPdf}=runtime();
+    const result=orderPdf.build({ref:'ORD-PRUEBA',provider:'Proveedor de prueba',date:'2026-12-31',items:Array.from({length:99},(_,i)=>({name:'Producto '+i,qty:3,unit:'kg',unit_price:'2.30'}))});
+    const pages=(result.match(/\/Type \/Page /g)||[]).length;
+    for(const value of ['administracion@el-criollo.com','Calle Palencia 06, Madrid. 28020.','+34 607 74 03 58','www.el-criollo.com','Lunes a sábados 11 a 23 hs','Tacos hechos con mucho amor, pasión y nuestro ADN 100% MEXA']){
+        const encoded=Buffer.from(value,'latin1').toString('hex');
+        assert.equal(result.split(encoded).length-1,pages);
+    }
+    assert.equal((result.match(/\/FooterIcons Do/g)||[]).length,pages);
+});
 test('price snapshots: exact cent arithmetic, missing prices, no invented zero',()=>{
     const {orderPricing:p}=runtime();
     assert.equal(p.catalogPrice('0.00'),null);

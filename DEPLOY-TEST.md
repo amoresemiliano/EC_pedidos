@@ -55,9 +55,7 @@ Verify exact cents, known subtotals, and unknown prices separately. No real
 WhatsApp message should be sent during test.
 
 ## Business contacts
-brand.js contains the supplied logo and three explicit contact fields:
-phone, email, website. These are printed in the PDF if non-empty. Populate
-only with confirmed business contact details. Do not use guessed values.
+brand.js contains the supplied logo, confirmed business contact details, hours and brand tagline. They are printed in the footer of every PDF page, with the heart, taco and Mexico flag artwork. Update only with confirmed business details.
 
 ## Local verification
 `node --test tests/catalog-pdf.test.cjs` checks selection lifecycle with
