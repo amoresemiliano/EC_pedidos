@@ -318,7 +318,7 @@ const ui = {
         const providers = cache.providers;
         const fields = document.getElementById('new-provider-fields');
         
-        if (sel.value === 'new') {
+        if (sel.value === 'new' || !sel.value) {
             fields.style.display = 'block';
             document.getElementById('provider-name').value = "";
             document.getElementById('provider-phone').value = "";
