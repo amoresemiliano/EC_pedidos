@@ -6,7 +6,7 @@
     <title>Compras · Taquería Maravillas</title>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <link href="https://cdn.jsdelivr.net/npm/tom-select@2.2.2/dist/css/tom-select.default.min.css" rel="stylesheet">
-    <link rel="stylesheet" href="style.css?v=9">
+    <link rel="stylesheet" href="style.css?v=10">
 </head>
 <body>
     <!-- Login Screen -->
@@ -205,10 +205,9 @@
                 <button class="btn-secondary" onclick="ui.saveAdminProvider()">Guardar</button>
                 <button class="btn-neutral" onclick="ui.clearForm('prov')">Limpiar formulario</button>
             </div>
-            <div class="search-field catalog-search"><input type="search" id="admin-prov-search" placeholder="Buscar proveedores..." aria-label="Buscar proveedores" autocomplete="off" oninput="ui.drawAdminProviders()"><button type="button" class="clear-field" aria-label="Limpiar búsqueda" onclick="ui.clearSearch('admin-prov-search',()=>ui.drawAdminProviders())">×</button></div>
-            <div class="catalog-status-filter">
-                <label for="admin-prov-status">Estado</label>
-                <select id="admin-prov-status" aria-label="Filtrar proveedores por estado" onchange="ui.drawAdminProviders()">
+            <div class="catalog-filters">
+                <div class="search-field catalog-search"><input type="search" id="admin-prov-search" placeholder="Buscar..." aria-label="Buscar proveedores" autocomplete="off" oninput="ui.drawAdminProviders()"><button type="button" class="clear-field" aria-label="Limpiar búsqueda" onclick="ui.clearSearch('admin-prov-search',()=>ui.drawAdminProviders())">×</button></div>
+                <select id="admin-prov-status" class="catalog-status-filter" aria-label="Filtrar proveedores por estado" onchange="ui.drawAdminProviders()">
                     <option value="all">Todos</option>
                     <option value="active">Activos</option>
                     <option value="inactive">Inactivos</option>
@@ -280,10 +279,9 @@
                 <input type="number" id="admin-prod-price" placeholder="Precio (€), opcional" min="0" step="0.01">
                 <button class="btn-secondary" onclick="ui.saveAdminProduct()">Guardar</button>
             </div>
-            <div class="search-field catalog-search"><input type="search" id="admin-prod-search" placeholder="Buscar productos..." aria-label="Buscar productos" oninput="ui.drawAdminProducts()"><button type="button" class="clear-field" aria-label="Limpiar búsqueda" onclick="ui.clearSearch('admin-prod-search',()=>ui.drawAdminProducts())">×</button></div>
-            <div class="catalog-status-filter">
-                <label for="admin-prod-status">Estado</label>
-                <select id="admin-prod-status" aria-label="Filtrar productos por estado" onchange="ui.drawAdminProducts()">
+            <div class="catalog-filters">
+                <div class="search-field catalog-search"><input type="search" id="admin-prod-search" placeholder="Buscar..." aria-label="Buscar productos" oninput="ui.drawAdminProducts()"><button type="button" class="clear-field" aria-label="Limpiar búsqueda" onclick="ui.clearSearch('admin-prod-search',()=>ui.drawAdminProducts())">×</button></div>
+                <select id="admin-prod-status" class="catalog-status-filter" aria-label="Filtrar productos por estado" onchange="ui.drawAdminProducts()">
                     <option value="all">Todos</option>
                     <option value="active">Activos</option>
                     <option value="inactive">Inactivos</option>
