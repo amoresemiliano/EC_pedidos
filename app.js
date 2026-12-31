@@ -257,29 +257,45 @@ const ui = {
 
     loadProductsSelect(providerId = null) {
         const pSelect = document.getElementById('product-select');
-        pSelect.innerHTML = '<option value="" disabled selected>Seleccionar Producto...</option>';
-        
-        let filteredProducts = cache.products;
-        if (providerId && providerId !== 'new') {
-            // Un producto ahora puede tener múltiples proveedores, verificamos si está en el array de ids
-            filteredProducts = cache.products.filter(p => {
-                if (p.provider_ids_array && p.provider_ids_array.includes(providerId.toString())) {
-                    return true;
-                }
-                // Fallback de compatibilidad
-                return p.provider_id == providerId;
-            });
+
+        // Destroy TomSelect before changing the underlying <select> options.
+        // Otherwise its internal option cache can show products from a previous provider.
+        if (this._tomProduct) {
+            this._tomProduct.destroy();
+            this._tomProduct = null;
         }
 
-        filteredProducts.forEach(p => {
-            pSelect.innerHTML += `<option value="${p.id}">${p.name}</option>`;
+        pSelect.replaceChildren(new Option('Seleccionar Producto...', '', true, true));
+        pSelect.options[0].disabled = true;
+
+        const selectedProviderId = String(providerId ?? '');
+        // Never show unrelated products when no existing provider is selected.
+        const filteredProducts = selectedProviderId && selectedProviderId !== 'new'
+            ? cache.products.filter(product => {
+                const ids = Array.isArray(product.provider_ids_array)
+                    ? product.provider_ids_array.map(String)
+                    : String(product.provider_ids || product.provider_id || '')
+                        .split(',')
+                        .filter(Boolean);
+                return ids.includes(selectedProviderId);
+            })
+            : [];
+
+        filteredProducts.forEach(product => {
+            pSelect.add(new Option(product.name, String(product.id)));
         });
-        
-        if (this._tomProduct) this._tomProduct.destroy();
+
         this._tomProduct = new TomSelect("#product-select", {
             create: false,
             sortField: { field: "text", direction: "asc" }
         });
+
+        if (filteredProducts.length === 0) {
+            this._tomProduct.settings.placeholder = selectedProviderId && selectedProviderId !== 'new'
+                ? 'Este proveedor no tiene productos asociados'
+                : 'Selecciona un proveedor primero';
+        }
+        this._tomProduct.clear(true);
     },
 
     loadProviders() {
