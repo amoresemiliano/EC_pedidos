@@ -426,7 +426,7 @@ const ui = {
 
     async renderHistory() {
         const body = document.getElementById('history-body');
-        body.innerHTML = '<tr><td colspan="7">Cargando...</td></tr>';
+        body.innerHTML = '<tr><td colspan="6">Cargando...</td></tr>';
         
         const user = auth.getCurrentUser();
         const result = await api.get('orders.php');
@@ -449,7 +449,7 @@ const ui = {
         const body = document.getElementById('history-body');
         
         if (historyArray.length === 0) {
-            body.innerHTML = '<tr><td colspan="7">No hay pedidos registrados</td></tr>';
+            body.innerHTML = '<tr><td colspan="6">No hay pedidos registrados</td></tr>';
             return;
         }
 
@@ -471,8 +471,8 @@ const ui = {
                     <td onclick="ui.showDetail(${originalIdx})" style="cursor:pointer"><strong>${escapeHtml(o.ref)}</strong></td>
                     <td onclick="ui.showDetail(${originalIdx})" style="cursor:pointer">${o.date.split(' ')[0]}</td>
                     <td onclick="ui.showDetail(${originalIdx})" style="cursor:pointer">${escapeHtml(o.provider)}</td>
-                    <td class="text-truncate">${escapeHtml(o.items.map(i => i.name).join(', '))}</td>
-                    <td style="white-space: nowrap;">
+                    <td class="actions-cell">
+                        <button class="btn-icon" type="button" title="Ver orden" aria-label="Ver orden" onclick="ui.showDetail(${originalIdx})"><i class="fas fa-eye"></i></button>
                         <button class="btn-icon icon-pdf" title="Descargar PDF" onclick="ui.downloadHistoryPdf(${originalIdx})"><i class="fas fa-file-pdf"></i></button>
                         <button class="btn-icon icon-copy" title="Reutilizar" onclick="ui.duplicate(${originalIdx})"><i class="fas fa-redo"></i></button>
                         ${adminActions}
